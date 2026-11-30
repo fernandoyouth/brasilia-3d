@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brasília 3D — mapa navegável</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sóbria, de prancheta de urbanista; o mapa é a página.
+   IDEA: a maquete do Plano Piloto numa mesa, com as fichas de camada ao lado.
+   PICTURE: o próprio modelo 3D em tela cheia.
+   COLOUR and TYPE: céu de cerrado claro, papel, tinta #14161a; acentos das quatro escalas; Red Hat Display + Text.
+   LAYOUT: painel flutuante à esquerda (gaveta embaixo no celular), vistas no topo, ficha de informação ao passar o mouse. */
+:root{color-scheme:light dark;--bg:light-dark(#e6ecf0,#11171c);--panel:light-dark(rgba(250,248,242,.94),rgba(20,26,31,.93));--ink:light-dark(#14161a,#eef0ee);--mute:light-dark(#5b6168,#a3aab0);--line:light-dark(#d8d3c6,#2c353c);--acc:#b8442f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Red Hat Text",system-ui,sans-serif;overflow:hidden}
+#cena{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.painel{position:fixed;left:16px;top:16px;bottom:16px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.12);display:flex;flex-direction:column;overflow:hidden;backdrop-filter:blur(6px)}
+.painel header{padding:16px 18px 10px;border-bottom:1px solid var(--line)}
+h1{font:700 21px/1.1 "Red Hat Display",sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mute);font-size:13px;margin:0}
+.rol{overflow-y:auto;padding:6px 18px 18px;flex:1}
+h2{font:600 13px/1.2 "Red Hat Display",sans-serif;color:var(--mute);margin:16px 0 6px}
+label.c{display:flex;align-items:center;gap:10px;min-height:34px;cursor:pointer;font-size:14.5px}
+label.c input{width:18px;height:18px;accent-color:var(--acc);margin:0}
+.sw{width:14px;height:14px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.18)}
+.vistas{position:fixed;top:16px;left:332px;right:16px;display:flex;gap:6px;flex-wrap:wrap}
+.vistas button,.gaveta{font:500 14px "Red Hat Text",sans-serif;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.vistas button:hover,.vistas button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ficha{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13.5px;max-width:260px;box-shadow:0 4px 18px rgba(0,0,0,.15);display:none}
+.ficha b{display:block;font-family:"Red Hat Display",sans-serif}
+.rot{position:fixed;transform:translate(-50%,-100%);font:600 12.5px "Red Hat Text",sans-serif;color:#14161a;background:rgba(255,255,255,.86);padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.rot::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(20,22,26,.55)}
+#carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;transition:opacity .5s}
+#carga div{width:min(320px,70vw)}#carga p{margin:0 0 10px;font:600 15px "Red Hat Display",sans-serif}
+#barra{height:6px;border-radius:3px;background:var(--line);overflow:hidden}#barra i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.nota{font-size:12.5px;color:var(--mute);margin:14px 0 0;line-height:1.45}
+.nota a{color:inherit}
+.gaveta{display:none}
+@media(max-width:700px){
+ .painel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46vh;transform:translateY(calc(100% - 64px));transition:transform .3s}
+ .painel.aberto{transform:none}
+ .gaveta{display:inline-block;position:absolute;right:12px;top:12px;min-height:36px}
+ .vistas{left:8px;right:8px;top:8px;flex-wrap:nowrap;overflow-x:auto}
+ .vistas button{flex:none}
+}
+@media(prefers-reduced-motion:reduce){.painel,#carga{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="cena" aria-label="Modelo 3D do Plano Piloto de Brasília"></canvas>
+<div id="carga"><div><p id="cargatxt">Carregando a maquete (8,8 MB)…</p><div id="barra"><i></i></div></div></div>
+
+<nav class="vistas" aria-label="Vistas">
+  <button data-v="geral" aria-pressed="true">Vista geral</button>
+  <button data-v="esplanada">Esplanada</button>
+  <button data-v="praca">Praça dos Três Poderes</button>
+  <button data-v="sq309">Superquadra 309 Sul</button>
+  <button data-v="norte">Asa Norte</button>
+  <button data-v="torre">Torre de TV</button>
+</nav>
+
+<aside class="painel" id="painel">
+  <header>
+    <h1>Brasília 3D</h1>
+    <p class="sub">Arraste para girar, role para aproximar, botão direito ou dois dedos para mover.</p>
+    <button class="gaveta" id="gaveta" aria-expanded="false">Camadas</button>
+  </header>
+  <div class="rol">
+    <h2>Edificações por escala de Lúcio Costa</h2>
+    <div id="escalas"></div>
+    <h2>Cidade</h2>
+    <div id="cidade"></div>
+    <h2>Plano e dados</h2>
+    <div id="dados"></div>
+    <h2>Imóveis funcionais da União</h2>
+    <div id="funcionais"></div>
+    <p class="nota">Fontes: IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
+  </div>
+</aside>
+<div class="ficha" id="ficha" role="status"></div>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+{
+const $ = s => document.querySelector(s);
+const canvas = $("#cena");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const escuro = matchMedia("(prefers-color-scheme: dark)").matches && document.documentElement.dataset.theme !== "light";
+const ceu = new THREE.Color(escuro ? "#1b242b" : "#dfe8ee");
+scene.background = ceu; scene.fog = new THREE.Fog(ceu, 9000, 30000);
+const camera = new THREE.PerspectiveCamera(42, 1, 3, 60000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 40; controls.maxDistance = 26000;
+controls.screenSpacePanning = false;
+scene.add(new THREE.HemisphereLight("#f4f1e8", "#8c8471", 1.5));
+const sol = new THREE.DirectionalLight("#fff3df", 2.4); sol.position.set(-3000, 6000, 2500); scene.add(sol);
+
+// coordenadas do modelo: x leste, y norte, z altitude  →  three: (x, z, -y)
+const P = (x, y, z) => new THREE.Vector3(x, z, -y);
+const VISTAS = {
+  geral:     { alvo: P(-400, 300, 1040),  cam: P(3600, -10200, 7600) },
+  esplanada: { alvo: P(1900, -60, 1060),  cam: P(180, 480, 1480) },
+  praca:     { alvo: P(2700, -300, 1050), cam: P(1900, -1200, 1330) },
+  sq309:     { alvo: P(-2203, -2265, 1090), cam: P(-2600, -2750, 1330) },
+  norte:     { alvo: P(150, 4100, 1040),  cam: P(-2700, 900, 3400) },
+  torre:     { alvo: P(-850, 830, 1120),  cam: P(-1700, 140, 1420) }
+};
+let voo = null;
+function irPara(nome, imediato) {
+  const v = VISTAS[nome]; if (!v) return;
+  document.querySelectorAll(".vistas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === nome));
+  if (imediato || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    camera.position.copy(v.cam); controls.target.copy(v.alvo); controls.update(); return;
+  }
+  voo = { t: 0, c0: camera.position.clone(), a0: controls.target.clone(), c1: v.cam, a1: v.alvo };
+}
+irPara("geral", true);
+document.querySelectorAll(".vistas button").forEach(b => b.addEventListener("click", () => irPara(b.dataset.v)));
+
+// ---------- camadas ----------
+const grupos = {};
+function camada(id, nome, cor, alvo, ligado = true, aoLigar) {
+  const g = new THREE.Group(); g.visible = ligado; scene.add(g); grupos[id] = g;
+  const l = document.createElement("label"); l.className = "c";
+  l.innerHTML = `<input type="checkbox" id="cb-${id}"${ligado ? " checked" : ""}><span class="sw" style="background:${cor}"></span><span></span>`;
+  l.lastChild.textContent = nome;
+  l.querySelector("input").addEventListener("change", e => { g.visible = e.target.checked; if (g.visible && aoLigar) aoLigar(); });
+  $(alvo).appendChild(l);
+  return g;
+}
+const ESC = [["Escala Monumental", "#e3c27a"], ["Escala Residencial", "#a7c99a"], ["Escala Gregária", "#e59b7d"], ["Escala Bucólica", "#9fc3d9"], ["Outros setores", "#d3ccbe"]];
+ESC.forEach(([n, c]) => camada(n, n.replace("Escala ", ""), c, "#escalas"));
+camada("marcos", "Marcos de Niemeyer", "#f7f5ef", "#cidade");
+camada("relevo", "Relevo", "#e4dccb", "#cidade");
+camada("agua", "Lago Paranoá e córregos", "#78aac0", "#cidade");
+camada("vias", "Eixos e rodovias", "#f4efe3", "#cidade");
+camada("rotulos", "Nomes dos marcos", "#14161a", "#cidade");
+const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
+FUN.forEach(([n, c]) => camada("f-" + n, n, c, "#funcionais", false));
+camada("vagos", "Com unidade vaga", "#e0483a", "#funcionais", false);
+
+const ficha = $("#ficha");
+const interativos = [];
+function rotular(obj, titulo, texto) { obj.userData.ficha = [titulo, texto]; interativos.push(obj); }
+
+// ---------- modelo ----------
+const draco = new DRACOLoader().setDecoderPath("./lib/addons/libs/draco/gltf/"); draco.decoderConfig = { type: "js" };
+const loader = new GLTFLoader().setDRACOLoader(draco);
+const rotulos = [];
+async function baixar(url) {
+  const r = await fetch(url); const total = +r.headers.get("content-length") || 8.8e6;
+  const leitor = r.body.getReader(); const partes = []; let n = 0;
+  for (;;) { const { done, value } = await leitor.read(); if (done) break; partes.push(value); n += value.length; $("#barra i").style.width = Math.min(100, 100 * n / total).toFixed(0) + "%"; }
+  const txt = new TextDecoder().decode(await new Blob(partes).arrayBuffer());
+  const bin = atob(txt.trim()); const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+baixar("./brasilia.glb.b64.txt").then(buf => new Promise((ok, erro) => loader.parse(buf, "./", ok, erro))).then(gltf => {
+  const lista = [...gltf.scene.children];
+  for (const o of lista) {
+    const n = o.userData.name || o.name;
+    let g = null;
+    if (n.startsWith("Edificações – ")) g = grupos[n.replace("Edificações – ", "")];
+    else if (n === "Relevo") g = grupos.relevo;
+    else if (n === "Lago Paranoá" || n === "Córregos") g = grupos.agua;
+    else if (n === "Eixos e rodovias") g = grupos.vias;
+    else if (n.startsWith("Funcionais – ")) { g = grupos["f-" + n.replace("Funcionais – ", "")]; rotular(o, n.replace("Funcionais – ", "Imóveis funcionais · "), "Blocos e casas localizados pelo endereço"); }
+    else if (n.startsWith("Vago – ")) { g = grupos.vagos; rotular(o, n.replace("Vago – ", ""), "Imóvel funcional com unidade vaga"); }
+    else g = grupos.marcos;
+    o.traverse(m => { if (m.isMesh) { m.material.side = THREE.FrontSide; if (n === "Relevo") m.material.roughness = 1; } });
+    g.add(o);
+  }
+  // lago: refeito aqui a partir do polígono da IDE-DF (o polígono único do GLB não triangula bem)
+  // e o relevo, interpolado das curvas de nível por cima do lago, é afundado sob o espelho d'água
+  scene.traverse(x => { if (x.userData.name === "Lago Paranoá") x.visible = false; });
+  pDados.then(() => {
+    let rel = null;
+    scene.traverse(x => { if (x.isMesh && !rel && (x.userData.name === "Relevo" || (x.parent && x.parent.userData.name === "Relevo"))) rel = x; });
+    const matL = new THREE.MeshStandardMaterial({ color: "#78aac0", roughness: .25, side: THREE.DoubleSide });
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const poly of D.lago) {
+      const anel = r => r.map(p => new THREE.Vector2(p[0], p[1]));
+      const sh = new THREE.Shape(anel(poly[0])); poly.slice(1).forEach(h => sh.holes.push(new THREE.Path(anel(h))));
+      const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, 1000.6, 0);
+      grupos.agua.add(new THREE.Mesh(g, matL));
+      for (const p of poly[0]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    }
+    if (!rel) return;
+    const N = 1600, sx = N / (x1 - x0), sy = N / (y1 - y0);
+    const cv = new OffscreenCanvas(N, N), cx = cv.getContext("2d"); cx.fillStyle = "#fff";
+    for (const poly of D.lago) { cx.beginPath(); for (const r of poly) { r.forEach((p, i) => cx[i ? "lineTo" : "moveTo"]((p[0] - x0) * sx, (p[1] - y0) * sy)); cx.closePath(); } cx.fill("evenodd"); }
+    const mask = cx.getImageData(0, 0, N, N).data;
+    const rp = rel.geometry.attributes.position; let k = 0;
+    for (let i = 0; i < rp.count; i++) {
+      const u = Math.floor((rp.getX(i) - x0) * sx), w = Math.floor((-rp.getZ(i) - y0) * sy);
+      if (u < 0 || w < 0 || u >= N || w >= N) continue;
+      if (mask[(w * N + u) * 4 + 3] > 0 && rp.getY(i) > 999) { rp.setY(i, 999); k++; }
+    }
+    rp.needsUpdate = true; rel.geometry.computeVertexNormals(); rel.geometry.computeBoundingSphere();
+    console.log("relevo afundado sob o lago:", k);
+  });
+  const MARCOS = ["Congresso Nacional", "Catedral – vitral", "Museu Nacional – cúpula", "Teatro Nacional Cláudio Santoro", "Torre de TV – mirante e antena",
+    "Palácio do Planalto", "Supremo Tribunal Federal", "Palácio Itamaraty", "Palácio da Alvorada", "Memorial JK – pedestal e estátua", "Ponte JK – arcos"];
+  for (const nome of MARCOS) {
+    let o = null; scene.traverse(x => { if (!o && x.userData.name === nome) o = x; }); if (!o) continue;
+    const b = new THREE.Box3().setFromObject(o); const c = b.getCenter(new THREE.Vector3()); c.y = b.max.y + 12;
+    const el = document.createElement("div"); el.className = "rot"; el.textContent = nome.split(" – ")[0].replace("Catedral", "Catedral");
+    document.body.appendChild(el); rotulos.push({ el, p: c });
+  }
+  $("#carga").style.opacity = 0; setTimeout(() => $("#carga").remove(), 600);
+}).catch(err => { $("#cargatxt").textContent = "Não foi possível carregar o modelo 3D."; console.error(err); });
+
+// ---------- dados (plano, população, gabarito) ----------
+let D = null;
+const pDados = fetch("./dados.json").then(r => r.json()).then(j => (D = j));
+const tubo = (pts, r, cor, g) => {
+  const curva = new THREE.CatmullRomCurve3(pts.map(p => P(p[0], p[1], p[2] + 10)), false, "catmullrom", 0.1);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curva, Math.min(pts.length * 3, 1500), r, 6, false),
+    new THREE.MeshBasicMaterial({ color: cor, fog: false }));
+  g.add(m); return m;
+};
+const fazPlano = () => pDados.then(() => {
+  const g = grupos.plano; if (g.children.length) return;
+  tubo(D.plano.eixo_monumental, 9, "#f2b233", g); tubo(D.plano.eixo_rodoviario, 9, "#4fb3e8", g);
+  tubo(D.plano.triangulo.concat([D.plano.triangulo[0]]), 6, "#ffffff", g);
+  const corE = { Monumental: "#e3a93a", Residencial: "#5fa35a", Gregaria: "#d9603d", "Gregária": "#d9603d", Bucolica: "#3c8fc0", "Bucólica": "#3c8fc0" };
+  for (const [k, aneis] of Object.entries(D.plano.escalas)) for (const a of aneis) if (a.length > 3) tubo(a.concat([a[0]]), 4, corE[k] || "#999", g);
+});
+const prisma = (ring, z0, z1, mat, escala = 1) => {
+  const c = ring.reduce((s, p) => [s[0] + p[0] / ring.length, s[1] + p[1] / ring.length], [0, 0]);
+  const sh = new THREE.Shape(ring.map(p => new THREE.Vector2(c[0] + (p[0] - c[0]) * escala, c[1] + (p[1] - c[1]) * escala)));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: z1 - z0, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2); geo.translate(0, z0, 0);
+  return new THREE.Mesh(geo, mat);
+};
+const RAMPA = [[0, "#fbf3d5"], [25, "#f6d58e"], [75, "#f0a95a"], [150, "#df7340"], [250, "#b8442f"], [400, "#7d2a22"]];
+const matsPop = RAMPA.map(([, c]) => new THREE.MeshStandardMaterial({ color: c, roughness: .85 }));
+const fazPop = () => pDados.then(() => {
+  const g = grupos.pop; if (g.children.length) return;
+  for (const s of D.populacao) {
+    const k = RAMPA.reduce((a, [v], i) => s.d >= v ? i : a, 0);
+    const m = prisma(s.r, s.z - 2, s.z + 1.2 * s.d + 3, matsPop[k], 0.97);
+    rotular(m, `${s.p.toLocaleString("pt-BR")} moradores`, `${s.d.toLocaleString("pt-BR")} hab/ha · Censo 2010`); g.add(m);
+  }
+});
+const mA = new THREE.MeshStandardMaterial({ color: "#d1495b", emissive: "#5a0f18", roughness: .5 });
+const mB = new THREE.MeshStandardMaterial({ color: "#2f6eb5", emissive: "#0c2343", roughness: .5 });
+const fazGab = () => pDados.then(() => {
+  const g = grupos.gab; if (g.children.length) return;
+  for (const b of D.gabarito) {
+    const m = prisma(b.r, b.z - 0.5, b.z + b.h + 3, b.pav > b.regua ? mA : mB, 1.35);
+    rotular(m, b.e, `${b.pav} pavimentos no cadastro; a régua da faixa é ${b.regua}`); g.add(m);
+  }
+});
+camada("plano", "Plano de Lúcio Costa (eixos e escalas)", "#f2b233", "#dados", false, fazPlano);
+camada("pop", "População 2010 (hab/ha)", "#df7340", "#dados", false, () => { fazPop(); grupos.relevo.visible = true; });
+camada("gab", "Blocos fora do gabarito", "#d1495b", "#dados", false, fazGab);
+
+// ---------- ficha ao passar o mouse ----------
+const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2(); let pend = null;
+canvas.addEventListener("pointermove", e => { pend = e; });
+canvas.addEventListener("pointerleave", () => { ficha.style.display = "none"; });
+function sondar() {
+  if (!pend) return; const e = pend; pend = null;
+  const r = canvas.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const alvos = interativos.filter(o => { let p = o; while (p) { if (!p.visible) return false; p = p.parent; } return true; });
+  const hit = ray.intersectObjects(alvos, true)[0];
+  if (!hit) { ficha.style.display = "none"; return; }
+  let o = hit.object; while (o && !o.userData.ficha) o = o.parent;
+  const [t, x] = o.userData.ficha;
+  ficha.innerHTML = "<b></b><span></span>"; ficha.firstChild.textContent = t; ficha.lastChild.textContent = x;
+  ficha.style.display = "block";
+  ficha.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px"; ficha.style.top = (e.clientY + 14) + "px";
+}
+
+// ---------- gaveta (celular) ----------
+$("#gaveta").addEventListener("click", () => { const p = $("#painel"); const a = p.classList.toggle("aberto"); $("#gaveta").setAttribute("aria-expanded", a); });
+
+// ---------- laço ----------
+function tamanho() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener("resize", tamanho); tamanho();
+const v = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  const agora = performance.now(), dt = Math.min(0.1, (agora - (globalThis.__t || agora)) / 1000); globalThis.__t = agora;
+  if (voo) {
+    voo.t = Math.min(1, voo.t + dt / 1.6); const s = voo.t * voo.t * (3 - 2 * voo.t);
+    camera.position.lerpVectors(voo.c0, voo.c1, s); controls.target.lerpVectors(voo.a0, voo.a1, s);
+    if (voo.t >= 1) voo = null;
+  }
+  controls.update();
+  sondar();
+  renderer.render(scene, camera);
+  const mostrar = grupos.rotulos.visible, ocupados = [];
+  for (const r of rotulos) {
+    v.copy(r.p).project(camera);
+    const dentro = mostrar && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && camera.position.distanceTo(r.p) < 16000;
+    r.el.style.display = dentro ? "block" : "none";
+    if (dentro) {
+      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight - 10;
+      const w = r.el.offsetWidth || 120, cx0 = x - w / 2, cx1 = x + w / 2;
+      if (y < 78 || ocupados.some(a => cx0 < a[2] && cx1 > a[0] && y - 22 < a[3] && y > a[1])) { r.el.style.display = "none"; continue; }
+      ocupados.push([cx0 - 4, y - 22, cx1 + 4, y + 2]);
+      r.el.style.left = x + "px"; r.el.style.top = y + "px";
+    }
+  }
+});
+}
+</script>
+</body>
+</html>
