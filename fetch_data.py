@@ -72,4 +72,5 @@ if __name__ == "__main__":
     fetch("curvas_5m", "CURVAS_NIVEL", 0, env, page=20, simplify=4)
     fetch("massa_arborea", "VEGETACAO", layer_id("VEGETACAO", "Massa arbórea"), env, page=2000)
     fetch("arvores_isoladas", "VEGETACAO", layer_id("VEGETACAO", "Árvores isoladas"), env, page=2000)
+    fetch("evolucao_ocupacao", "CONTROLE_URBANO", 13, env, page=10)
     print("FIM")

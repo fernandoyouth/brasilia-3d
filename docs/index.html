@@ -33,6 +33,13 @@ figcaption span{color:var(--mute);font-size:14px}
 .wide{grid-column:1/-1}
 .notes{max-width:1240px;border-top:1px solid var(--line);padding-top:20px;color:var(--mute);font-size:14px}
 .notes p{margin:0 0 8px;max-width:80ch}
+.cmp{position:relative;max-width:1240px;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);background:#000}
+.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cmp .top{clip-path:inset(0 calc(100% - var(--x,50%)) 0 0)}
+.cmp .bar{position:absolute;top:0;bottom:0;left:var(--x,50%);width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);pointer-events:none}
+.cmp .tag{position:absolute;top:12px;padding:4px 10px;background:rgba(10,14,18,.72);color:#fff;font-weight:600;font-size:14px}
+.cmp .t1{left:12px}.cmp .t2{right:12px}
+.cmp input{position:absolute;inset:auto 0 10px 0;width:calc(100% - 32px);margin:0 16px;height:44px;opacity:.9;accent-color:#fff}
 dialog{border:0;padding:0;background:transparent;max-width:96vw}
 dialog::backdrop{background:rgba(8,12,16,.88)}
 dialog img{display:block;max-width:96vw;max-height:90vh}
@@ -56,6 +63,28 @@ dialog img{display:block;max-width:96vw;max-height:90vh}
     <figure><img src="v2_1.jpg" alt="Superquadra 309 Sul vista de perto"><figcaption><b>Superquadra 309 Sul</b><span>Blocos sobre pilotis, brises, faixas de laje e cobogó.</span></figcaption></figure>
     <figure><img src="realista_1.jpg" alt="Asa Sul vista do alto"><figcaption><b>Asa Sul</b><span>Superquadras, entrequadras e comércio local.</span></figcaption></figure>
     <figure class="wide"><img src="ajuste_1.jpg" alt="Praça dos Três Poderes com o Congresso ao fundo"><figcaption><b>Praça dos Três Poderes</b><span>Congresso, Planalto e o Eixo Monumental ao fundo.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Brasília no tempo: 1964 e hoje</h2>
+  <p class="lead">A foto aérea de 1964 (IDE‑DF) sobre o relevo, só com os prédios estimados como existentes na época: dentro da mancha urbana de 1964 e visíveis na foto. Arraste para comparar com a cidade de hoje.</p>
+  <div class="cmp" id="cmp" style="--x:50%">
+    <img src="tempo_2021_esplanada.jpg" alt="Esplanada dos Ministérios hoje">
+    <img class="top" src="tempo_1964_esplanada.jpg" alt="Esplanada dos Ministérios em 1964">
+    <span class="bar"></span><span class="tag t1">1964</span><span class="tag t2">Hoje</span>
+    <input type="range" min="0" max="100" value="50" aria-label="Comparar 1964 e hoje">
+  </div>
+  <div class="grid" style="margin-top:clamp(14px,2vw,26px)">
+    <figure class="wide"><img src="tempo_1964_aerea.jpg" alt="Plano Piloto em 1964 visto do alto"><figcaption><b>O Plano Piloto em 1964</b><span>Asa Sul já ocupada, Asa Norte quase vazia, cerrado aberto e o lago recém‑formado.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <h2>O plano de Lúcio Costa sobre a cidade</h2>
+  <p class="lead">A cruz do Eixo Monumental com o Eixo Rodoviário‑Residencial, o triângulo da Praça dos Três Poderes e o contorno das quatro escalas, desenhados em luz sobre a cidade de hoje.</p>
+  <div class="grid">
+    <figure class="wide"><img src="plano_lucio_costa.jpg" alt="Eixos e escalas do plano de Lúcio Costa sobre o Plano Piloto"><figcaption><b>Eixos e escalas</b><span>Contornos das escalas a partir dos setores do PPCUB; eixos a partir do cadastro viário.</span></figcaption></figure>
   </div>
 </section>
 
@@ -94,6 +123,8 @@ dialog img{display:block;max-width:96vw;max-height:90vh}
     try { d.showModal(); } catch (e) {}
   }));
   d.addEventListener('click', () => d.close());
+  const cmp = document.getElementById('cmp');
+  if (cmp) { const r = cmp.querySelector('input'); r.addEventListener('input', () => cmp.style.setProperty('--x', r.value + '%')); }
 }
 </script>
 </body>

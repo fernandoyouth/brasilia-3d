@@ -13,6 +13,8 @@ Modelo 3D da Área Tombada de Brasília construído no Blender a partir de **dad
 - **Modo realista** — ortofoto 2021 (0,6 m) no chão e nos telhados, fachadas por escala, pilotis nas superquadras, brises e cobogós, árvores e ipês, céu HDRI, horizonte com névoa.
 - **Maquete branca** — todos os prédios em concreto claro.
 - **Imóveis funcionais** — 1.323 de 1.334 imóveis do Executivo (MRE, SPU, Defesa, Presidência) localizados bloco a bloco; blocos destacados por órgão e marcador nas unidades vagas.
+- **Brasília em 1964** — foto aérea de 1964 (IDE-DF) em sépia sobre o relevo e só as edificações estimadas como existentes na época (dentro da mancha urbana de 1958–1964 e visíveis na foto). `modo_1964.py` alterna com o modo realista. Estimativa, não cadastro histórico.
+- **Plano de Lúcio Costa** — Eixo Monumental, Eixo Rodoviário-Residencial, triângulo dos Três Poderes e contorno das quatro escalas como linhas de luz (`prep_plano.py`, `plano_blender.py`).
 - **Imóveis do Congresso** — blocos e residências que Câmara e Senado já publicam.
 
 ## Como rodar
@@ -28,13 +30,15 @@ blender -b -P build_blender.py         # cena base
 blender -b arquivo.blend -P landmarks_blender.py
 blender -b arquivo.blend -P realismo_blender.py   # depois realismo_ajustes.py e realismo_v2.py
 python3 geocode_funcionais.py && python3 prep_funcionais.py   # imóveis funcionais
+python3 fetch_orto.py 1964 && python3 classifica_1964.py   # Brasília em 1964
+python3 prep_plano.py                                     # plano de Lúcio Costa
 ```
 
 `modo_maquete.py` alterna entre `escalas` e `branca`; o modo realista é aplicado por `realismo_blender.py`.
 
 ## Fontes
 
-- **SEDUH / IDE-DF** (geoservicos.ide.df.gov.br): edificações, lotes registrados, setores do PPCUB, Área Tombada, hidrografia, curvas de nível, sistema viário, vegetação, espaços culturais e ortofoto 2021 (50 cm).
+- **SEDUH / IDE-DF** (geoservicos.ide.df.gov.br): edificações, lotes registrados, setores do PPCUB, Área Tombada, hidrografia, curvas de nível, sistema viário, vegetação, espaços culturais, evolução das ocupações, ortofoto 2021 (50 cm) e foto aérea de 1964.
 - **Portal da Transparência (CGU)**: relação de imóveis funcionais (MRE, SPU, MD, PR). Este repositório publica só endereço e situação — **não** as listas de ocupantes.
 - **Câmara dos Deputados**: registros dos imóveis da União à disposição da Câmara; guia de imprensa sobre imóveis funcionais.
 - **Senado Federal**: Ato da Comissão Diretora 13/2013 e documentos de cessão de imóveis funcionais.

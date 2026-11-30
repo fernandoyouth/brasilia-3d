@@ -31,6 +31,11 @@ def mosaic(name, x0, y0, x1, y1, res, T=3000):
     Image.fromarray(out).save(f"{H}/textures/{name}.jpg", quality=92)
     json.dump({"x0": x0 - X0, "y0": y0 - Y0, "x1": x1 - X0, "y1": y1 - Y0, "w": W, "h": Hh, "res": res}, open(f"{H}/textures/{name}.json", "w"))
     print("OK", name, W, Hh)
-mosaic("orto2021_geral_2m", env[0], env[1], env[2], env[3], 2.0)
-mosaic("orto2021_centro_06m", X0 - 3600, Y0 - 3000, X0 + 3900, Y0 + 2400, 0.6)
+import sys
+if len(sys.argv) > 1 and sys.argv[1] == "1964":
+    URL = URL.replace("2021_50CM", "FOTO_1964")
+    mosaic("foto1964_geral_2m", env[0], env[1], env[2], env[3], 2.0)
+else:
+    mosaic("orto2021_geral_2m", env[0], env[1], env[2], env[3], 2.0)
+    mosaic("orto2021_centro_06m", X0 - 3600, Y0 - 3000, X0 + 3900, Y0 + 2400, 0.6)
 print("FIM")
