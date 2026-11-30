@@ -43,8 +43,6 @@ for o in list(bpy.data.objects):
         continue
     if not (cols & keep_cols) or o.type not in ("MESH", "CURVE"):
         bpy.data.objects.remove(o, do_unlink=True)
-for o in [o for o in bpy.data.objects if o.name in ("Vias locais",)]:
-    bpy.data.objects.remove(o, do_unlink=True)
 print("FUN_COLS", fun_cols, flush=True)
 
 # 2) curvas viram malha

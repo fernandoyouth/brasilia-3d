@@ -6,7 +6,7 @@
 <title>Brasília 3D — mapa navegável</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: sóbria, de prancheta de urbanista; o mapa é a página.
    IDEA: a maquete do Plano Piloto numa mesa, com as fichas de camada ao lado.
@@ -35,6 +35,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .ficha b{display:block;font-family:"Red Hat Display",sans-serif}
 .rot{position:fixed;transform:translate(-50%,-100%);font:600 12.5px "Red Hat Text",sans-serif;color:#14161a;background:rgba(255,255,255,.86);padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .rot::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(20,22,26,.55)}
+.estilo{display:flex;margin:10px 0 2px;border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+.estilo button{flex:1;min-height:36px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:600 14px "Red Hat Text",sans-serif;cursor:pointer}
+.estilo button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+body.croqui{--bg:#fbfaf6}
+body.croqui .rot{font:400 15px "Architects Daughter",cursive;background:none;box-shadow:none;color:#111;padding:0 2px}
+body.croqui .rot::after{background:#111}
 #carga{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;transition:opacity .5s}
 #carga div{width:min(320px,70vw)}#carga p{margin:0 0 10px;font:600 15px "Red Hat Display",sans-serif}
 #barra{height:6px;border-radius:3px;background:var(--line);overflow:hidden}#barra i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
@@ -53,7 +59,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 </head>
 <body>
 <canvas id="cena" aria-label="Modelo 3D do Plano Piloto de Brasília"></canvas>
-<div id="carga"><div><p id="cargatxt">Carregando a maquete (8,8 MB)…</p><div id="barra"><i></i></div></div></div>
+<div id="carga"><div><p id="cargatxt">Carregando a maquete (11 MB)…</p><div id="barra"><i></i></div></div></div>
 
 <nav class="vistas" aria-label="Vistas">
   <button data-v="geral" aria-pressed="true">Vista geral</button>
@@ -68,6 +74,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   <header>
     <h1>Brasília 3D</h1>
     <p class="sub">Arraste para girar, role para aproximar, botão direito ou dois dedos para mover.</p>
+    <div class="estilo" role="group" aria-label="Estilo do desenho"><button id="e-maquete" aria-pressed="true">Maquete</button><button id="e-croqui" aria-pressed="false">Croqui a nanquim</button></div>
     <button class="gaveta" id="gaveta" aria-expanded="false">Camadas</button>
   </header>
   <div class="rol">
@@ -146,7 +153,7 @@ ESC.forEach(([n, c]) => camada(n, n.replace("Escala ", ""), c, "#escalas"));
 camada("marcos", "Marcos de Niemeyer", "#f7f5ef", "#cidade");
 camada("relevo", "Relevo", "#e4dccb", "#cidade");
 camada("agua", "Lago Paranoá e córregos", "#78aac0", "#cidade");
-camada("vias", "Eixos e rodovias", "#f4efe3", "#cidade");
+camada("vias", "Ruas, eixos e rodovias", "#f4efe3", "#cidade");
 camada("rotulos", "Nomes dos marcos", "#14161a", "#cidade");
 const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
 FUN.forEach(([n, c]) => camada("f-" + n, n, c, "#funcionais", false));
@@ -161,7 +168,7 @@ const draco = new DRACOLoader().setDecoderPath("./lib/addons/libs/draco/gltf/");
 const loader = new GLTFLoader().setDRACOLoader(draco);
 const rotulos = [];
 async function baixar(url) {
-  const r = await fetch(url); const total = +r.headers.get("content-length") || 8.8e6;
+  const r = await fetch(url); const total = +r.headers.get("content-length") || 1.08e7;
   const leitor = r.body.getReader(); const partes = []; let n = 0;
   for (;;) { const { done, value } = await leitor.read(); if (done) break; partes.push(value); n += value.length; $("#barra i").style.width = Math.min(100, 100 * n / total).toFixed(0) + "%"; }
   const txt = new TextDecoder().decode(await new Blob(partes).arrayBuffer());
@@ -177,11 +184,11 @@ baixar("./brasilia.glb.b64.txt").then(buf => new Promise((ok, erro) => loader.pa
     if (n.startsWith("Edificações – ")) g = grupos[n.replace("Edificações – ", "")];
     else if (n === "Relevo") g = grupos.relevo;
     else if (n === "Lago Paranoá" || n === "Córregos") g = grupos.agua;
-    else if (n === "Eixos e rodovias") g = grupos.vias;
+    else if (n === "Eixos e rodovias" || n === "Vias locais") g = grupos.vias;
     else if (n.startsWith("Funcionais – ")) { g = grupos["f-" + n.replace("Funcionais – ", "")]; rotular(o, n.replace("Funcionais – ", "Imóveis funcionais · "), "Blocos e casas localizados pelo endereço"); }
     else if (n.startsWith("Vago – ")) { g = grupos.vagos; rotular(o, n.replace("Vago – ", ""), "Imóvel funcional com unidade vaga"); }
     else g = grupos.marcos;
-    o.traverse(m => { if (m.isMesh) { m.material.side = THREE.FrontSide; if (n === "Relevo") m.material.roughness = 1; } });
+    o.traverse(m => { if (m.isMesh) { m.material.side = THREE.FrontSide; if (n === "Relevo") m.material.roughness = 1; if (g === grupos.vias) { m.material.color.set("#ffffff"); m.material.emissive?.set("#3a3a3a"); } } });
     g.add(o);
   }
   // lago: refeito aqui a partir do polígono da IDE-DF (o polígono único do GLB não triangula bem)
@@ -292,9 +299,104 @@ function sondar() {
 // ---------- gaveta (celular) ----------
 $("#gaveta").addEventListener("click", () => { const p = $("#painel"); const a = p.classList.toggle("aberto"); $("#gaveta").setAttribute("aria-expanded", a); });
 
+// ---------- estilo croqui: traço de nanquim desenhado num passe de tela ----------
+// passe 1: cada malha desenha sua normal (vista) e uma classe (prédio, marco, chão, água...) num alvo com profundidade;
+// passe 2: as bordas saem das diferenças de normal, profundidade e classe, com o traço tremido e dobrado à mão.
+let croqui = false;
+const CLASSE = { relevo: .1, agua: .2, vias: .3, marcos: .5, plano: .6, pop: .7, gab: .8, vagos: .9 };
+function classeDe(o) { let p = o; while (p) { for (const [k, g] of Object.entries(grupos)) if (g === p) return CLASSE[k] ?? (k.startsWith("f-") ? .85 : .4); p = p.parent; } return .4; }
+const matsId = {};
+function matId(c) {
+  return matsId[c] ||= new THREE.ShaderMaterial({ uniforms: { uId: { value: c } }, side: THREE.DoubleSide,
+    vertexShader: "varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
+    fragmentShader: "uniform float uId; varying vec3 vN; void main(){ vec3 n = normalize(gl_FrontFacing ? vN : -vN); gl_FragColor = vec4(n*.5+.5, uId); }" });
+}
+const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
+rt.depthTexture = new THREE.DepthTexture(2, 2);
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const tinta = new THREE.ShaderMaterial({
+  uniforms: { tN: { value: rt.texture }, tD: { value: rt.depthTexture }, res: { value: new THREE.Vector2() }, near: { value: camera.near }, far: { value: camera.far }, luz: { value: new THREE.Vector3() }, px: { value: 1 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+  fragmentShader: `#include <packing>
+  uniform sampler2D tN, tD; uniform vec2 res; uniform float near, far, px; uniform vec3 luz; varying vec2 vUv;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float ruido(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+    return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+  float prof(vec2 uv){ return -perspectiveDepthToViewZ(texture2D(tD, uv).x, near, far); }
+  float borda(vec2 uv){
+    vec2 e = px * 1.0 / res;
+    vec4 c = texture2D(tN, uv); float z = prof(uv);
+    float b = 0.;
+    for (int i = 0; i < 4; i++) {
+      vec2 o = i == 0 ? vec2(e.x, 0.) : i == 1 ? vec2(-e.x, 0.) : i == 2 ? vec2(0., e.y) : vec2(0., -e.y);
+      vec4 v = texture2D(tN, uv + o); float zv = prof(uv + o);
+      float dn = length(v.xyz - c.xyz);
+      float dz = abs(zv - z) / max(z, 1.);
+      float di = abs(v.a - c.a) > .02 ? 1. : 0.;
+      bool chao = c.a < .15 && v.a < .15;          // relevo com relevo: só a silhueta dos morros
+      float bn = chao ? 0. : smoothstep(.3, .5, dn) * step(.01, c.a + v.a);
+      float bz = chao ? smoothstep(.05, .09, dz) : smoothstep(.015, .035, dz);
+      b = max(b, max(max(bn, bz), di));
+    }
+    return b;
+  }
+  void main(){
+    vec2 p = vUv * res / px;
+    // dois traços, cada um com seu tremor, como na mão que repassa a linha
+    vec2 w1 = (vec2(ruido(p * .035), ruido(p * .035 + 17.)) - .5) * 2.2 * px / res;
+    vec2 w2 = (vec2(ruido(p * .021 + 40.), ruido(p * .021 + 73.)) - .5) * 3.2 * px / res;
+    float traco = max(borda(vUv + w1), .55 * borda(vUv + w2));
+    // falhas da pena: o traço some em trechos curtos
+    traco *= smoothstep(.12, .3, ruido(p * .09 + 5.));
+    vec4 c = texture2D(tN, vUv); float z = prof(vUv);
+    float ink = traco;
+    if (c.a > .01) {
+      vec3 n = c.xyz * 2. - 1.;
+      float sombra = 1. - clamp(dot(n, luz), 0., 1.);
+      // hachura diagonal nas faces na sombra (prédios, marcos e dados)
+      bool massa = c.a > .35;
+      if (massa && sombra > .7) {
+        float lin = abs(fract((p.x - p.y) / 6.5 + ruido(p * .05) * .35) - .5);
+        ink = max(ink, (1. - smoothstep(.06, .14, lin)) * smoothstep(.7, .85, sombra) * .75);
+      }
+      // água: tracinhos horizontais soltos
+      if (abs(c.a - .2) < .02) {
+        float lin = abs(fract(p.y / 9.) - .5);
+        ink = max(ink, (1. - smoothstep(.04, .1, lin)) * step(.62, ruido(vec2(p.x * .03, floor(p.y / 9.) * 3.1))) * .7);
+      }
+      // de longe, o desenho fica mais leve
+    }
+    ink *= mix(1., .18, smoothstep(1800., 9500., z));
+    vec3 papel = vec3(.984, .980, .965) - .025 * ruido(p * .6);
+    gl_FragColor = vec4(mix(papel, vec3(.07), clamp(ink, 0., 1.)), 1.);
+  }` });
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tinta); quad.frustumCulled = false;
+const cenaTinta = new THREE.Scene(); cenaTinta.add(quad);
+const luzVista = new THREE.Vector3();
+function desenhaCroqui() {
+  scene.traverse(m => { if (m.isMesh && !m.userData.mo) { m.userData.mo = m.material; m.material = matId(classeDe(m)); } });
+  const fundo = scene.background, nevoa = scene.fog; scene.background = null; scene.fog = null;
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x808080, 0); renderer.clear(); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); scene.background = fundo; scene.fog = nevoa;
+  luzVista.copy(sol.position).normalize().transformDirection(camera.matrixWorldInverse); tinta.uniforms.luz.value.copy(luzVista);
+  renderer.render(cenaTinta, quadCam);
+}
+function estilo(c) {
+  croqui = c; document.body.classList.toggle("croqui", c);
+  $("#e-maquete").setAttribute("aria-pressed", !c); $("#e-croqui").setAttribute("aria-pressed", c);
+  if (!c) scene.traverse(m => { if (m.isMesh && m.userData.mo) { m.material = m.userData.mo; delete m.userData.mo; } });
+  try { localStorage.setItem("estilo", c ? "croqui" : "maquete"); } catch (e) {}
+}
+$("#e-maquete").addEventListener("click", () => estilo(false));
+$("#e-croqui").addEventListener("click", () => estilo(true));
+if (location.hash === "#croqui") estilo(true);
+else { try { if (localStorage.getItem("estilo") === "croqui") estilo(true); } catch (e) {} }
+
 // ---------- laço ----------
 function tamanho() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const pr = renderer.getPixelRatio(); rt.setSize(Math.floor(w * pr), Math.floor(h * pr));
+  tinta.uniforms.res.value.set(Math.floor(w * pr), Math.floor(h * pr)); tinta.uniforms.px.value = pr;
 }
 addEventListener("resize", tamanho); tamanho();
 const v = new THREE.Vector3();
@@ -307,7 +409,7 @@ renderer.setAnimationLoop(() => {
   }
   controls.update();
   sondar();
-  renderer.render(scene, camera);
+  if (croqui) desenhaCroqui(); else renderer.render(scene, camera);
   const mostrar = grupos.rotulos.visible, ocupados = [];
   for (const r of rotulos) {
     v.copy(r.p).project(camera);
