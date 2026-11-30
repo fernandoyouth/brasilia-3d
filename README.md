@@ -14,6 +14,7 @@ Modelo 3D da Área Tombada de Brasília construído no Blender a partir de **dad
 - **Maquete branca** — todos os prédios em concreto claro.
 - **Imóveis funcionais** — 1.323 de 1.334 imóveis do Executivo (MRE, SPU, Defesa, Presidência) localizados bloco a bloco; blocos destacados por órgão e marcador nas unidades vagas.
 - **Brasília em 1964** — foto aérea de 1964 (IDE-DF) em sépia sobre o relevo e só as edificações estimadas como existentes na época (dentro da mancha urbana de 1958–1964 e visíveis na foto). `modo_1964.py` alterna com o modo realista. Estimativa, não cadastro histórico.
+- **Estilo ilustrado** — camada que alterna com o modo realista (`modo_ilustrado.py`, `MODO="ilustrado"` ou `"realista"`): aquarela com um tom por escala, chão de papel sobre a ortofoto, vias em branco e nanquim nas quinas desenhado no próprio material (sem Freestyle, que estoura a memória com a cena inteira).
 - **Plano de Lúcio Costa** — Eixo Monumental, Eixo Rodoviário-Residencial, triângulo dos Três Poderes e contorno das quatro escalas como linhas de luz (`prep_plano.py`, `plano_blender.py`).
 - **Imóveis do Congresso** — blocos e residências que Câmara e Senado já publicam.
 

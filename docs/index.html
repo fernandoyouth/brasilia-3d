@@ -89,6 +89,21 @@ dialog img{display:block;max-width:96vw;max-height:90vh}
 </section>
 
 <section class="band">
+  <h2>Estilo ilustrado</h2>
+  <p class="lead">Uma camada que alterna com o modo realista: aquarela com um tom por escala de Lúcio Costa, chão de papel sobre a ortofoto clareada, vias em branco e contornos a nanquim nas quinas. Arraste para comparar.</p>
+  <div class="cmp" id="cmp2" style="--x:50%">
+    <img src="tempo_2021_esplanada.jpg" alt="Esplanada no modo realista">
+    <img class="top" src="ilustrado_esplanada.jpg" alt="Esplanada no estilo ilustrado">
+    <span class="bar"></span><span class="tag t1">Ilustrado</span><span class="tag t2">Realista</span>
+    <input type="range" min="0" max="100" value="50" aria-label="Comparar ilustrado e realista">
+  </div>
+  <div class="grid" style="margin-top:clamp(14px,2vw,26px)">
+    <figure><img src="ilustrado_superquadra.jpg" alt="Superquadra 309 Sul no estilo ilustrado"><figcaption><b>Superquadra 309 Sul</b><span>Escala residencial em verde‑claro, árvores e ipês em manchas.</span></figcaption></figure>
+    <figure><img src="ilustrado_praca.jpg" alt="Praça dos Três Poderes no estilo ilustrado"><figcaption><b>Praça dos Três Poderes</b><span>Congresso e Planalto com traço de nanquim.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
   <h2>Marcos de Niemeyer</h2>
   <p class="lead">Modelados no lugar das caixas do cadastro, com proporções de referência.</p>
   <div class="grid">
@@ -123,8 +138,7 @@ dialog img{display:block;max-width:96vw;max-height:90vh}
     try { d.showModal(); } catch (e) {}
   }));
   d.addEventListener('click', () => d.close());
-  const cmp = document.getElementById('cmp');
-  if (cmp) { const r = cmp.querySelector('input'); r.addEventListener('input', () => cmp.style.setProperty('--x', r.value + '%')); }
+  document.querySelectorAll('.cmp').forEach(c => { const r = c.querySelector('input'); r.addEventListener('input', () => c.style.setProperty('--x', r.value + '%')); });
 }
 </script>
 </body>
