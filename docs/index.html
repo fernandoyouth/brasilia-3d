@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brasília 3D — renders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sóbrio, de portfólio de arquitetura; as imagens falam
+   IDEA: um caderno de pranchas de maquete, uma vista por prancha
+   PICTURE: a vista aérea realista ocupa a abertura inteira
+   COLOUR and TYPE: céu de Brasília (azul profundo) e concreto claro; Figtree
+   LAYOUT: abertura de largura total, depois pranchas em grade de duas colunas */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ed,#11161b);--ink:light-dark(#16191c,#eef0f1);--mute:light-dark(#5b6168,#a7aeb5);--line:light-dark(#d9d5cc,#29323a);--ac:light-dark(#1f5fa8,#7fb0ea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.hero{position:relative;background:#0f1a24;color:#fff}
+.hero img{display:block;width:100%;height:min(72vh,760px);object-fit:cover}
+.hero .cap{position:absolute;left:max(5vw,16px);bottom:clamp(18px,4vw,44px);right:max(5vw,16px);max-width:720px;text-shadow:0 1px 12px rgba(0,0,0,.55)}
+h1{font-weight:800;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+.hero p{margin:0;font-size:17px}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,30px);line-height:1.1;margin:0 0 6px}
+.lead{max-width:70ch;color:var(--mute);margin:0 0 26px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2vw,26px);max-width:1240px}
+figure{margin:0;background:light-dark(#fff,#182029);border:1px solid var(--line)}
+figure img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in}
+figcaption{padding:12px 14px 14px}
+figcaption b{display:block;font-weight:600}
+figcaption span{color:var(--mute);font-size:14px}
+.wide{grid-column:1/-1}
+.notes{max-width:1240px;border-top:1px solid var(--line);padding-top:20px;color:var(--mute);font-size:14px}
+.notes p{margin:0 0 8px;max-width:80ch}
+dialog{border:0;padding:0;background:transparent;max-width:96vw}
+dialog::backdrop{background:rgba(8,12,16,.88)}
+dialog img{display:block;max-width:96vw;max-height:90vh}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}.hero img{height:52vh}}
+@media(prefers-reduced-motion:no-preference){figure{transition:transform .2s}figure:hover{transform:translateY(-2px)}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img src="v2_2.jpg" alt="Vista aérea realista do Plano Piloto e do Lago Paranoá">
+  <div class="cap">
+    <h1>Brasília 3D: o Plano Piloto no Blender</h1>
+    <p>27.779 edificações da Área Tombada sobre o relevo real, com a ortofoto 2021 da SEDUH/IDE‑DF.</p>
+  </div>
+</header>
+
+<section class="band">
+  <h2>Modo realista</h2>
+  <p class="lead">Ortofoto no chão e nos telhados, fachadas por escala, pilotis nas superquadras, árvores e ipês, céu real e horizonte com névoa.</p>
+  <div class="grid">
+    <figure><img src="v2_1.jpg" alt="Superquadra 309 Sul vista de perto"><figcaption><b>Superquadra 309 Sul</b><span>Blocos sobre pilotis, brises, faixas de laje e cobogó.</span></figcaption></figure>
+    <figure><img src="realista_1.jpg" alt="Asa Sul vista do alto"><figcaption><b>Asa Sul</b><span>Superquadras, entrequadras e comércio local.</span></figcaption></figure>
+    <figure class="wide"><img src="ajuste_1.jpg" alt="Praça dos Três Poderes com o Congresso ao fundo"><figcaption><b>Praça dos Três Poderes</b><span>Congresso, Planalto e o Eixo Monumental ao fundo.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Marcos de Niemeyer</h2>
+  <p class="lead">Modelados no lugar das caixas do cadastro, com proporções de referência.</p>
+  <div class="grid">
+    <figure><img src="m2.jpg" alt="Catedral de Brasília"><figcaption><b>Catedral</b><span>Os 16 pilares, o vitral e o espelho d'água.</span></figcaption></figure>
+    <figure><img src="m5.jpg" alt="Torre de TV"><figcaption><b>Torre de TV</b><span>Treliça de aço, mirante a 75 m e antena até 224 m.</span></figcaption></figure>
+    <figure class="wide"><img src="m6.jpg" alt="Ponte JK sobre o Lago Paranoá"><figcaption><b>Ponte JK</b><span>Os três arcos de aço sobre o lago.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Camadas de dados</h2>
+  <p class="lead">Imóveis funcionais do Executivo (Portal da Transparência) e do Congresso (dados publicados pela Câmara e pelo Senado), sobre a maquete branca.</p>
+  <div class="grid">
+    <figure><img src="f2.jpg" alt="Imóveis funcionais na Asa Norte"><figcaption><b>Imóveis funcionais na Asa Norte</b><span>Azul Itamaraty, laranja SPU, verde Defesa, vinho Presidência.</span></figcaption></figure>
+    <figure><img src="c1.jpg" alt="Imóveis do Congresso na SQS 309"><figcaption><b>Câmara e Senado</b><span>Roxo Senado (SQS 309), verde-água Câmara.</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <div class="notes">
+    <p>Fontes: cadastro de edificações, lotes, relevo, hidrografia e ortofoto 2021 (SEDUH/IDE‑DF); imóveis funcionais (Portal da Transparência); registros de imóveis da Câmara dos Deputados e atos do Senado Federal.</p>
+    <p>Renders de teste em resolução reduzida, feitos no Blender (Cycles). Clique numa imagem para ampliar. Código e fontes: <a href="https://github.com/fernandoyouth/brasilia-3d">github.com/fernandoyouth/brasilia-3d</a>.</p>
+  </div>
+</section>
+
+<dialog id="zoom"><img id="zimg" alt=""></dialog>
+<script>
+{
+  const d = document.getElementById('zoom'), zi = document.getElementById('zimg');
+  document.querySelectorAll('figure img, .hero img').forEach(im => im.addEventListener('click', () => {
+    zi.src = im.src; zi.alt = im.alt;
+    try { d.showModal(); } catch (e) {}
+  }));
+  d.addEventListener('click', () => d.close());
+}
+</script>
+</body>
+</html>

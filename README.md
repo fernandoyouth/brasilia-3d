@@ -1,0 +1,47 @@
+# Brasília 3D — o Plano Piloto no Blender
+
+Modelo 3D da Área Tombada de Brasília construído no Blender a partir de **dados abertos**: 27.779 edificações com altura do cadastro, relevo real, Lago Paranoá, vias, vegetação, marcos de Niemeyer modelados à mão e camadas de dados sobre imóveis públicos.
+
+**Renders:** https://fernandoyouth.github.io/brasilia-3d/
+
+![Vista aérea](docs/v2_2.jpg)
+
+## O que tem
+
+- **Escalas de Lúcio Costa** — cada edificação colorida pela escala (Monumental, Residencial, Gregária, Bucólica), a partir dos setores do PPCUB.
+- **Marcos** — Congresso, Catedral, Museu Nacional, Teatro Nacional, Torre de TV, Planalto, STF, Alvorada, Itamaraty, Memorial JK e Ponte JK, modelados proceduralmente.
+- **Modo realista** — ortofoto 2021 (0,6 m) no chão e nos telhados, fachadas por escala, pilotis nas superquadras, brises e cobogós, árvores e ipês, céu HDRI, horizonte com névoa.
+- **Maquete branca** — todos os prédios em concreto claro.
+- **Imóveis funcionais** — 1.323 de 1.334 imóveis do Executivo (MRE, SPU, Defesa, Presidência) localizados bloco a bloco; blocos destacados por órgão e marcador nas unidades vagas.
+- **Imóveis do Congresso** — blocos e residências que Câmara e Senado já publicam.
+
+## Como rodar
+
+Requer Python 3 (shapely, pyproj, scipy, numpy, Pillow, certifi) e Blender 5.x.
+
+```bash
+python3 fetch_data.py          # baixa as camadas da IDE-DF
+python3 fetch_orto.py          # baixa a ortofoto 2021 (mosaicos)
+python3 prep_scene.py          # gera as malhas em scene/
+# no Blender (aba Scripting) ou em segundo plano:
+blender -b -P build_blender.py         # cena base
+blender -b arquivo.blend -P landmarks_blender.py
+blender -b arquivo.blend -P realismo_blender.py   # depois realismo_ajustes.py e realismo_v2.py
+python3 geocode_funcionais.py && python3 prep_funcionais.py   # imóveis funcionais
+```
+
+`modo_maquete.py` alterna entre `escalas` e `branca`; o modo realista é aplicado por `realismo_blender.py`.
+
+## Fontes
+
+- **SEDUH / IDE-DF** (geoservicos.ide.df.gov.br): edificações, lotes registrados, setores do PPCUB, Área Tombada, hidrografia, curvas de nível, sistema viário, vegetação, espaços culturais e ortofoto 2021 (50 cm).
+- **Portal da Transparência (CGU)**: relação de imóveis funcionais (MRE, SPU, MD, PR). Este repositório publica só endereço e situação — **não** as listas de ocupantes.
+- **Câmara dos Deputados**: registros dos imóveis da União à disposição da Câmara; guia de imprensa sobre imóveis funcionais.
+- **Senado Federal**: Ato da Comissão Diretora 13/2013 e documentos de cessão de imóveis funcionais.
+- **Poly Haven** (CC0): HDRI de céu.
+
+Os dados pertencem aos órgãos de origem; confira os termos de uso de cada fonte antes de redistribuir as imagens.
+
+## Limitações
+
+Proporções dos marcos são de referência, não de projeto. Planalto e STF foram posicionados por simetria. A lista de blocos da Câmara vem de registro de 2015. Prédios comuns são extrusões do cadastro, sem detalhe de cobertura.

@@ -1,0 +1,16 @@
+# arquivos pesados (regerados pelos scripts)
+*.blend
+*.blend1
+textures/
+renders/
+scene/*.npz
+data/*.geojson
+data/orto_tiles/
+data/lai/
+data/imoveis_funcionais/lotes_cache.json
+data/imoveis_funcionais/*.zip
+# listas de ocupantes (nomes de pessoas) — nunca publicar
+data/imoveis_funcionais/**/*Permissionarios*
+*.log
+__pycache__/
+.DS_Store
