@@ -17,6 +17,7 @@ Modelo 3D da Área Tombada de Brasília construído no Blender a partir de **dad
 - **Estilo ilustrado** — camada que alterna com o modo realista (`modo_ilustrado.py`, `MODO="ilustrado"` ou `"realista"`): aquarela com um tom por escala, chão de papel sobre a ortofoto, vias em branco e nanquim nas quinas desenhado no próprio material (sem Freestyle, que estoura a memória com a cena inteira).
 - **Plano de Lúcio Costa** — Eixo Monumental, Eixo Rodoviário-Residencial, triângulo dos Três Poderes e contorno das quatro escalas como linhas de luz (`prep_plano.py`, `plano_blender.py`).
 - **Imóveis do Congresso** — blocos e residências que Câmara e Senado já publicam.
+- **Cortes** — perfil longitudinal do Eixo Monumental em SVG (`desenha_perfil.py perfil_eixo.json`, relevo das curvas de nível e prédios a até 170 m do eixo, altura exagerada 8×) e cortes 3D ortográficos da Esplanada e da 309 Sul no estilo ilustrado, com poché nas faces cortadas (`corte_blender.py`).
 
 ## Como rodar
 
