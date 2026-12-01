@@ -73,7 +73,7 @@ body.croqui .rot::after{background:#111}
 <aside class="painel" id="painel">
   <header>
     <h1>Brasília 3D</h1>
-    <p class="sub">Arraste para girar, role para aproximar, botão direito ou dois dedos para mover.</p>
+    <p class="sub">Arraste para girar, role para aproximar, botão direito ou dois dedos para mover. No teclado: setas andam, Shift + setas giram e inclinam, + e − aproximam.</p>
     <div class="estilo" role="group" aria-label="Estilo do desenho"><button id="e-maquete" aria-pressed="true">Maquete</button><button id="e-croqui" aria-pressed="false">Croqui a nanquim</button></div>
     <button class="gaveta" id="gaveta" aria-expanded="false">Camadas</button>
   </header>
@@ -197,6 +197,49 @@ const ficha = $("#ficha");
 const interativos = [];
 function rotular(obj, titulo, texto) { obj.userData.ficha = [titulo, texto]; interativos.push(obj); }
 
+// ---------- detalhe dos blocos no shader: lajes a cada 3 m, faixas de janela, montantes, pilotis e cobertura ----------
+// tipo: 0 residencial (pilotis + janelas em fita), 1 gregária/monumental (pano de vidro), 2 bucólica/outros (janelas menores)
+function detalhar(mat, tipo, pilotis) {
+  mat.side = THREE.DoubleSide;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTipo = { value: tipo }; sh.uniforms.uPil = { value: pilotis ? 1 : 0 };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float _base; attribute float _alt; varying float vBase; varying float vAlt; varying vec3 vWP; varying vec3 vWN;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vBase = _base; vAlt = _alt;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+uniform float uTipo, uPil; varying float vBase; varying float vAlt; varying vec3 vWP; varying vec3 vWN;
+float faixa(float x, float a, float b){ return smoothstep(a - .03, a, x) - smoothstep(b, b + .03, x); }`)
+      .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+float hB = vWP.y - vBase;
+vec3 nW = normalize(vWN);
+bool parede = abs(nW.y) < .45;
+vec2 tg = normalize(vec2(-nW.z, nW.x) + 1e-5);
+float tW = dot(vWP.xz, tg);
+// pilotis: o térreo dos blocos residenciais fica livre, só com os pilares
+if (uPil > .5 && parede && vAlt > 9. && hB < 3.1 && hB > -.2) { if (fract(tW / 7.5) > .085) discard; }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+float det = 0.;
+if (parede && vAlt > 2.5) {
+  float lod = 1. - smoothstep(.6, 1.8, fwidth(hB));          // de longe, sem padrão (evita serrilhado)
+  float andar = fract(hB / 3.);
+  float topo = step(hB, vAlt - .9) * step(uPil > .5 ? 3.1 : .3, hB);
+  float laje = 1. - smoothstep(.05, .1, andar);
+  float janela;
+  if (uTipo < .5)      janela = faixa(andar, .34, .84) * step(.16, fract(tW / 2.6));
+  else if (uTipo < 1.5) janela = faixa(andar, .14, .94) * step(.05, fract(tW / 1.5));
+  else                 janela = faixa(andar, .38, .8) * faixa(fract(tW / 3.2), .2, .7);
+  det = janela * topo * lod;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .72, laje * topo * lod);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .34, .41) + .1 * diffuseColor.rgb, det * .9);
+}
+if (nW.y > .6) diffuseColor.rgb *= .9;`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .18, det);");
+  };
+  mat.customProgramCacheKey = () => "det" + tipo + (pilotis ? "p" : "");
+  mat.needsUpdate = true;
+}
+
 // ---------- modelo ----------
 const draco = new DRACOLoader().setDecoderPath("./lib/addons/libs/draco/gltf/"); draco.decoderConfig = { type: "js" };
 const loader = new GLTFLoader().setDRACOLoader(draco);
@@ -215,14 +258,18 @@ baixar("./brasilia.glb.b64.txt").then(buf => new Promise((ok, erro) => loader.pa
   for (const o of lista) {
     const n = o.userData.name || o.name;
     let g = null;
-    if (n.startsWith("Edificações – ")) g = grupos[n.replace("Edificações – ", "")];
+    if (n.startsWith("Edificações – ")) {
+      g = grupos[n.replace("Edificações – ", "")];
+      const tipo = /Residencial/.test(n) ? 0 : /Gregária|Monumental/.test(n) ? 1 : 2;
+      o.traverse(m => { if (m.isMesh && m.geometry.attributes._base) detalhar(m.material, tipo, tipo === 0); });
+    }
     else if (n === "Relevo") g = grupos.relevo;
     else if (n === "Lago Paranoá" || n === "Córregos") g = grupos.agua;
     else if (n === "Eixos e rodovias" || n === "Vias locais") g = grupos.vias;
-    else if (n.startsWith("Funcionais – ")) { g = grupos["f-" + n.replace("Funcionais – ", "")]; rotular(o, n.replace("Funcionais – ", "Imóveis funcionais · "), "Blocos e casas localizados pelo endereço"); }
+    else if (n.startsWith("Funcionais – ")) { g = grupos["f-" + n.replace("Funcionais – ", "")]; o.traverse(m => { if (m.isMesh && m.geometry.attributes._base) detalhar(m.material, 0, true); }); rotular(o, n.replace("Funcionais – ", "Imóveis funcionais · "), "Blocos e casas localizados pelo endereço"); }
     else if (n.startsWith("Vago – ")) { g = grupos.vagos; rotular(o, n.replace("Vago – ", ""), "Imóvel funcional com unidade vaga"); }
     else g = grupos.marcos;
-    o.traverse(m => { if (m.isMesh) { m.material.side = THREE.FrontSide; if (n === "Relevo") m.material.roughness = 1; if (g === grupos.vias) { m.material.color.set("#ffffff"); m.material.emissive?.set("#3a3a3a"); } } });
+    o.traverse(m => { if (m.isMesh) { if (!m.material.onBeforeCompile || !m.material.customProgramCacheKey().startsWith("det")) m.material.side = THREE.FrontSide; if (n === "Relevo") m.material.roughness = 1; if (g === grupos.vias) { m.material.color.set("#ffffff"); m.material.emissive?.set("#3a3a3a"); } } });
     g.add(o);
   }
   // lago: refeito aqui a partir do polígono da IDE-DF (o polígono único do GLB não triangula bem)
@@ -426,6 +473,42 @@ $("#e-croqui").addEventListener("click", () => estilo(true));
 if (location.hash === "#croqui") estilo(true);
 else { try { if (localStorage.getItem("estilo") === "croqui") estilo(true); } catch (e) {} }
 
+// ---------- teclado: setas andam, Shift+setas giram/inclinam, + / − aproximam ----------
+const teclas = new Set();
+const ALVO_TECLA = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_", "PageUp", "PageDown", "q", "e", "Q", "E"]);
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input[type=text],textarea,select")) return;
+  if (!ALVO_TECLA.has(e.key)) return;
+  e.preventDefault(); teclas.add(e.key); voo = null;
+});
+addEventListener("keyup", e => teclas.delete(e.key));
+addEventListener("blur", () => teclas.clear());
+let shift = false;
+addEventListener("keydown", e => { shift = e.shiftKey; }); addEventListener("keyup", e => { shift = e.shiftKey; });
+const _f = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _esf = new THREE.Spherical();
+function mexeTeclado(dt) {
+  if (!teclas.size) return;
+  const dist = camera.position.distanceTo(controls.target);
+  const up = teclas.has("ArrowUp"), dn = teclas.has("ArrowDown"), lt = teclas.has("ArrowLeft"), rt = teclas.has("ArrowRight");
+  _o.copy(camera.position).sub(controls.target); _esf.setFromVector3(_o);
+  if (shift || teclas.has("q") || teclas.has("Q") || teclas.has("e") || teclas.has("E")) {
+    // giro em torno do alvo e inclinação
+    const giro = (lt || teclas.has("q") || teclas.has("Q") ? 1 : 0) - (rt || teclas.has("e") || teclas.has("E") ? 1 : 0);
+    _esf.theta += giro * 1.1 * dt;
+    if (shift) _esf.phi = THREE.MathUtils.clamp(_esf.phi + ((dn ? 1 : 0) - (up ? 1 : 0)) * 0.8 * dt, 0.05, controls.maxPolarAngle);
+  } else {
+    // andar no plano do chão, na direção para onde a câmera olha; mais rápido quanto mais longe
+    camera.getWorldDirection(_f); _f.y = 0; _f.normalize();
+    _d.set(-_f.z, 0, _f.x);                                    // direita
+    const v = Math.max(40, dist * 0.45) * dt;
+    const mov = new THREE.Vector3().addScaledVector(_f, ((up ? 1 : 0) - (dn ? 1 : 0)) * v).addScaledVector(_d, ((rt ? 1 : 0) - (lt ? 1 : 0)) * v);
+    controls.target.add(mov);
+  }
+  const zoom = (teclas.has("+") || teclas.has("=") || teclas.has("PageUp") ? 1 : 0) - (teclas.has("-") || teclas.has("_") || teclas.has("PageDown") ? 1 : 0);
+  if (zoom) _esf.radius = THREE.MathUtils.clamp(_esf.radius * Math.exp(-zoom * 1.2 * dt), controls.minDistance, controls.maxDistance);
+  _o.setFromSpherical(_esf); camera.position.copy(controls.target).add(_o);
+}
+
 // ---------- laço ----------
 function tamanho() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -441,6 +524,7 @@ renderer.setAnimationLoop(() => {
     camera.position.lerpVectors(voo.c0, voo.c1, s); controls.target.lerpVectors(voo.a0, voo.a1, s);
     if (voo.t >= 1) voo = null;
   }
+  mexeTeclado(dt);
   controls.update();
   sondar();
   if (croqui) desenhaCroqui(); else renderer.render(scene, camera);

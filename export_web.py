@@ -91,6 +91,38 @@ cor = bpy.data.objects.get("Córregos")
 if cor:
     d2 = cor.modifiers.new("web", "DECIMATE"); d2.ratio = 0.3
 
+# 6) base de cada prédio (cota do chão da ilha de faces) num atributo "_base", e altura em "_alt",
+#    para a página desenhar andares, janelas e pilotis no shader
+import bmesh
+for o in bpy.data.objects:
+    if o.type != "MESH" or not (o.name.startswith("Edificações – ") or o.name.startswith("Funcionais – ")):
+        continue
+    me = o.data
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    base = [0.0] * len(bm.verts); alt = [0.0] * len(bm.verts)
+    visto = set()
+    for v0 in bm.verts:
+        if v0.index in visto:
+            continue
+        pilha, ilha = [v0], []
+        visto.add(v0.index)
+        while pilha:
+            v = pilha.pop(); ilha.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w.index not in visto:
+                    visto.add(w.index); pilha.append(w)
+        zs = [v.co.z for v in ilha]; zb, zt = min(zs), max(zs)
+        for v in ilha:
+            base[v.index] = zb; alt[v.index] = zt - zb
+    bm.free()
+    for nome, vals in (("_base", base), ("_alt", alt)):
+        if nome in me.attributes:
+            me.attributes.remove(me.attributes[nome])
+        a = me.attributes.new(nome, "FLOAT", "POINT")
+        a.data.foreach_set("value", vals)
+    print("BASE", o.name, len(me.vertices), flush=True)
+
 bpy.ops.object.select_all(action="DESELECT")
 n = 0
 for o in bpy.data.objects:
@@ -102,5 +134,5 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True,
                           export_yup=True, export_draco_mesh_compression_enable=True,
                           export_draco_mesh_compression_level=7, export_draco_position_quantization=16,
                           export_draco_normal_quantization=8, export_normals=True, export_texcoords=False,
-                          export_cameras=False, export_lights=False, export_extras=False, export_animations=False)
+                          export_cameras=False, export_attributes=True, export_lights=False, export_extras=False, export_animations=False)
 print("GLB_OK", os.path.getsize(OUT) / 1e6, "MB", flush=True)
