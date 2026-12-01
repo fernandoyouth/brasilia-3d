@@ -164,7 +164,23 @@ for i in range(gram["nv"] + 1):
         u = -1260 + (930 * j / gram["nu"]); v = -100 + 200 * i / gram["nv"]
         x, y = CN + UU * u + VV * v
         gram["v"].append([round(float(x), 1), round(float(y), 1), round(chao(x, y) + 0.5, 2)])
-out = {"lago": lago, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
+# ciclovias (IDE-DF, Sistema Cicloviário) na área tombada + 1,5 km
+cic = []
+area_c = _uu([_shape(f["geometry"]) for f in json.load(open(f"{H}/data/area_tombada.geojson"))["features"]]).buffer(1500)
+for f in json.load(open(f"{H}/data/ciclovias.geojson"))["features"]:
+    g = f["geometry"]
+    if not g: continue
+    gg = _shape(g).intersection(area_c)
+    if gg.is_empty: continue
+    p = f["properties"]
+    for ln in (gg.geoms if hasattr(gg, "geoms") else [gg]):
+        if ln.geom_type != "LineString" or ln.length < 15: continue
+        ln = ln.simplify(1.5)
+        pts = [[round(x - 190600, 1), round(y - 8251400, 1), round(chao(x - 190600, y - 8251400), 1)] for x, y in ln.coords]
+        cic.append({"t": p.get("cvia_tipologia") or "", "n": p.get("cvia_nome_trecho") or "", "a": p.get("cvia_ano_construcao") or "",
+                    "km": round(ln.length / 1000, 2), "p": pts})
+print("ciclovias", len(cic), round(sum(c["km"] for c in cic), 1), "km")
+out = {"lago": lago, "ciclovias": cic, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")

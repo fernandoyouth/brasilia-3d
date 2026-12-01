@@ -131,6 +131,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 {
 const $ = s => document.querySelector(s);
 const canvas = $("#cena");
@@ -189,6 +192,26 @@ camada("relevo", "Relevo", "#e4dccb", "#cidade");
 camada("agua", "Lago Paranoá e córregos", "#78aac0", "#cidade");
 camada("vias", "Ruas, eixos e rodovias", "#f4efe3", "#cidade");
 camada("rotulos", "Nomes dos marcos", "#14161a", "#cidade");
+// ciclovias: faixas coloridas pelo tipo, um pouco acima do chão
+const COR_CIC = { "CICLOVIA": "#d1342f", "CICLOFAIXA": "#f08a24", "CALÇADA COMPARTILHADA": "#8e5cc2", "outros": "#2f8f9d" };
+const fazCiclovias = () => pDados.then(() => {
+  const g = grupos.ciclo; if (g.children.length) return;
+  const mats = {};
+  const matDe = t => mats[t] ||= new LineMaterial({ color: COR_CIC[t] || COR_CIC.outros, linewidth: 3.2, worldUnits: false, resolution: new THREE.Vector2(innerWidth, innerHeight) });
+  for (const c of D.ciclovias) {
+    const pos = []; for (const q of c.p) pos.push(q[0], q[2] + 1.2, -q[1]);
+    const geo = new LineGeometry(); geo.setPositions(pos);
+    const m = new Line2(geo, matDe(COR_CIC[c.t] ? c.t : "outros")); m.computeLineDistances();
+    rotular(m, c.t ? c.t.charAt(0) + c.t.slice(1).toLowerCase() : "Ciclovia", [c.n && `trecho ${c.n}`, c.a && `construída em ${c.a}`, `${String(c.km).replace(".", ",")} km`].filter(Boolean).join(" · "));
+    g.add(m);
+  }
+  addEventListener("resize", () => Object.values(mats).forEach(m => m.resolution.set(innerWidth, innerHeight)));
+  const tot = D.ciclovias.reduce((s, c) => s + c.km, 0);
+  $("#ciclo-leg").innerHTML = Object.entries({ "Ciclovia": COR_CIC.CICLOVIA, "Ciclofaixa": COR_CIC.CICLOFAIXA, "Calçada compartilhada": COR_CIC["CALÇADA COMPARTILHADA"], "Outros (ciclorrota, zona 30, parques)": COR_CIC.outros })
+    .map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + `<span>${tot.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} km na área tombada e arredores (IDE‑DF)</span>`;
+});
+camada("ciclo", "Ciclovias e ciclofaixas", "#d1342f", "#cidade", false, fazCiclovias);
+document.getElementById("cidade").insertAdjacentHTML("beforeend", '<div id="ciclo-leg" class="legenda" style="margin:0 0 6px 28px"></div>');
 camada("orto", "Ortofoto 2021 no chão (7,7 MB)", "#8a9a6a", "#cidade", false);
 camada("arvores", "Árvores (234 mil)", "#5f8f4e", "#cidade", true, () => fazArvores());
 const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
@@ -410,7 +433,7 @@ camada("pop", "População 2010 (hab/ha)", "#df7340", "#dados", false, () => { f
 camada("gab", "Blocos fora do gabarito", "#d1495b", "#dados", false, fazGab);
 
 // ---------- ficha ao passar o mouse ----------
-const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2(); let pend = null;
+const ray = new THREE.Raycaster(); ray.params.Line2 = { threshold: 6 }; const mouse = new THREE.Vector2(); let pend = null;
 canvas.addEventListener("pointermove", e => { pend = e; });
 canvas.addEventListener("pointerleave", () => { ficha.style.display = "none"; });
 function sondar() {
@@ -435,7 +458,7 @@ $("#gaveta").addEventListener("click", () => { const p = $("#painel"); const a =
 // passe 1: cada malha desenha sua normal (vista) e uma classe (prédio, marco, chão, água...) num alvo com profundidade;
 // passe 2: as bordas saem das diferenças de normal, profundidade e classe, com o traço tremido e dobrado à mão.
 let croqui = false;
-const CLASSE = { relevo: .1, agua: .2, vias: .3, arvores: .27, marcos: .5, plano: .6, pop: .7, gab: .8, vagos: .9 };
+const CLASSE = { relevo: .1, agua: .2, vias: .3, ciclo: .32, arvores: .27, marcos: .5, plano: .6, pop: .7, gab: .8, vagos: .9 };
 function classeDe(o) { let p = o; while (p) { for (const [k, g] of Object.entries(grupos)) if (g === p) return CLASSE[k] ?? (k.startsWith("f-") ? .85 : .4); p = p.parent; } return .4; }
 const matsId = {};
 function matId(c) {
