@@ -91,6 +91,19 @@ cor = bpy.data.objects.get("Córregos")
 if cor:
     d2 = cor.modifiers.new("web", "DECIMATE"); d2.ratio = 0.3
 
+# 5b) centro e altura de cada edif_id (para casar com a tabela de prédios pela posição)
+cent = {}
+for o in bpy.data.objects:
+    if o.type != "MESH" or not o.name.startswith("Edificações – ") or "edif_id" not in o.data.attributes: continue
+    me = o.data; fa = [0] * len(me.polygons); me.attributes["edif_id"].data.foreach_get("value", fa)
+    for poly, i in zip(me.polygons, fa):
+        c = poly.center
+        a = cent.setdefault(i, [0.0, 0.0, 0, -1e9, 1e9])
+        a[0] += c.x; a[1] += c.y; a[2] += 1; a[3] = max(a[3], max(me.vertices[v].co.z for v in poly.vertices)); a[4] = min(a[4], min(me.vertices[v].co.z for v in poly.vertices))
+json.dump({str(i): [round(a[0] / a[2], 1), round(a[1] / a[2], 1), round(a[3] - a[4], 1)] for i, a in cent.items()},
+          open(os.path.join(os.path.dirname(OUT), "ids_blender.json"), "w"))
+print("IDS", len(cent), flush=True)
+
 # 6) base de cada prédio (cota do chão da ilha de faces) num atributo "_base", e altura em "_alt",
 #    para a página desenhar andares, janelas e pilotis no shader
 import bmesh
@@ -116,7 +129,14 @@ for o in bpy.data.objects:
         for v in ilha:
             base[v.index] = zb; alt[v.index] = zt - zb
     bm.free()
-    for nome, vals in (("_base", base), ("_alt", alt)):
+    # id do prédio (índice em meta.json / predios.json) por vértice, a partir do atributo de face edif_id
+    ids = [-1.0] * len(me.vertices)
+    if "edif_id" in me.attributes:
+        fa = [0] * len(me.polygons); me.attributes["edif_id"].data.foreach_get("value", fa)
+        for poly, i in zip(me.polygons, fa):
+            for vi in poly.vertices:
+                ids[vi] = float(i)
+    for nome, vals in (("_base", base), ("_alt", alt), ("_id", ids)):
         if nome in me.attributes:
             me.attributes.remove(me.attributes[nome])
         a = me.attributes.new(nome, "FLOAT", "POINT")
@@ -133,6 +153,6 @@ print("EXPORTANDO", n, "objetos", flush=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_apply=True,
                           export_yup=True, export_draco_mesh_compression_enable=True,
                           export_draco_mesh_compression_level=7, export_draco_position_quantization=16,
-                          export_draco_normal_quantization=8, export_normals=True, export_texcoords=False,
+                          export_draco_normal_quantization=8, export_draco_generic_quantization=16, export_normals=True, export_texcoords=False,
                           export_cameras=False, export_attributes=True, export_lights=False, export_extras=False, export_animations=False)
 print("GLB_OK", os.path.getsize(OUT) / 1e6, "MB", flush=True)

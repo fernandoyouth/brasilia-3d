@@ -111,7 +111,60 @@ if g206 is not None and g208 is not None:
     c = (np.array(g206.centroid.coords[0]) + np.array(g208.centroid.coords[0])) / 2 - (190600, 8251400)
     q207 = {"c": [round(float(c[0]), 1), round(float(c[1]), 1)], "z": chao(*c)}
 print("unb blocos", len(unb_b), "quadras", len(unb_q), "q207", q207)
-out = {"lago": lago, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
+# Ministérios: o cadastro traz cada fileira como um polígono só. Refaço as lâminas (102 x 17 m, a cada 93 m,
+# perpendiculares ao eixo) a partir das projeções registradas (EMI BL ...) e completo as que faltam onde o
+# polígono do cadastro tem prédio; o resto do polígono vira anexos mais baixos.
+import math as _m
+from shapely.geometry import Polygon as _Poly, Point as _Pt
+TH = _m.radians(-17.3); UU = np.array([_m.cos(TH), _m.sin(TH)]); VV = np.array([-UU[1], UU[0]]); CN = np.array([2571.0, -263.0])
+edf = json.load(open(f"{H}/data/edificacoes.geojson"))["features"]
+merg = [(_shape(f["geometry"]), f["properties"]) for f in edf if (f["properties"].get("ed_nome") or "").upper() == "MINISTÉRIOS"]
+emi = {(f["properties"].get("pu_end_usual") or ""): _shape(f["geometry"]) for f in lotes if (f["properties"].get("pu_end_usual") or "").startswith("EMI BL")}
+def emi_em(u, v):
+    for nome, g in emi.items():
+        c = np.array(g.centroid.coords[0]) - (190600, 8251400) - CN
+        if abs(c @ UU - u) < 20 and abs(c @ VV - v) < 30: return nome, g
+    return None, None
+blocos_min, anexos_min = [], []
+for g, p in merg:
+    hb = float(p.get("ed_alt_aprox") or 43)
+    a = np.array(g.exterior.coords) - (190600, 8251400) - CN
+    vrow = 192 if (a @ VV).mean() > 0 else -220
+    us = a @ UU
+    lam = []
+    for k in range(-6, 12):
+        u = -993 + 93 * k
+        if u < us.min() - 10 or u > us.max() + 10: continue
+        nome, lg = emi_em(u, vrow)
+        if lg is None:
+            c = CN + UU * u + VV * vrow + (190600, 8251400)
+            if not g.buffer(5).contains(_Pt(*c)): continue
+            cs = [c + UU * du + VV * dv for du, dv in ((-8.5, -51), (8.5, -51), (8.5, 51), (-8.5, 51))]
+            lg = _Poly(cs); nome = "Ministério (lâmina sem projeção registrada)"
+        lam.append(lg)
+        r = [[round(x - 190600, 1), round(y - 8251400, 1)] for x, y in lg.exterior.coords]
+        cc = np.array(r).mean(0)
+        blocos_min.append({"e": nome.replace("EMI BL", "Esplanada dos Ministérios, Bloco"), "z": chao(*cc), "h": round(hb, 1), "r": r})
+    resto = g.difference(_uu([x.buffer(1.5) for x in lam]))
+    # anexos só do lado de fora das lâminas (atrás de cada fileira), não entre elas
+    sg = 1 if vrow > 0 else -1
+    v_in = vrow + sg * 54
+    fora = _Poly([tuple(CN + UU * u + VV * v + (190600, 8251400)) for u, v in ((-2500, v_in), (800, v_in), (800, v_in + sg * 900), (-2500, v_in + sg * 900))])
+    resto = resto.intersection(fora)
+    for pp in (resto.geoms if hasattr(resto, "geoms") else [resto]):
+        if pp.area < 300: continue
+        r = [[round(x - 190600, 1), round(y - 8251400, 1)] for x, y in pp.simplify(1).exterior.coords]
+        cc = np.array(r).mean(0)
+        anexos_min.append({"z": chao(*cc), "h": 14, "r": r})
+print("ministerios: laminas", len(blocos_min), "anexos", len(anexos_min))
+# gramado da Esplanada (canteiro central, aproximado: 100 m para cada lado do eixo, da Catedral ao Congresso)
+gram = {"nu": 48, "nv": 8, "v": []}
+for i in range(gram["nv"] + 1):
+    for j in range(gram["nu"] + 1):
+        u = -1260 + (930 * j / gram["nu"]); v = -100 + 200 * i / gram["nv"]
+        x, y = CN + UU * u + VV * v
+        gram["v"].append([round(float(x), 1), round(float(y), 1), round(chao(x, y) + 0.5, 2)])
+out = {"lago": lago, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")

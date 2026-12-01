@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Brasília 3D — mapa navegável</title>
 <link rel="icon" href="data:,">
+<link rel="artifact-thumbnail" href="thumb.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -47,6 +48,22 @@ body.croqui .rot::after{background:#111}
 .nota{font-size:12.5px;color:var(--mute);margin:14px 0 0;line-height:1.45}
 .nota a{color:inherit}
 .gaveta{display:none}
+.legenda{font-size:12px;color:var(--mute);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.legenda i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(0,0,0,.15)}
+.legenda .rampa{width:100%;height:10px;border-radius:3px;background:linear-gradient(90deg,#fdf2bf,#fdbf59,#ed6633,#b31a26,#590033)}
+.legenda .rl{width:100%;display:flex;justify-content:space-between}
+.campo{width:100%;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:16px "Red Hat Text",sans-serif}
+.campo:focus-visible,.num:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.res{list-style:none;margin:6px 0 0;padding:0;max-height:230px;overflow:auto}
+.res button{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:7px 8px;border-radius:8px}
+.res button:hover,.res button:focus-visible{background:var(--line)}
+.res b{display:block;font-weight:600;font-size:14px}.res span{font-size:12px;color:var(--mute)}
+.card{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px;margin:0}
+.card dt{color:var(--mute)}.card dd{margin:0;overflow-wrap:anywhere}
+.card .nm{grid-column:1/-1;font:700 16px "Red Hat Display",sans-serif}
+.card button{grid-column:1/-1;justify-self:start;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 13.5px "Red Hat Text",sans-serif;cursor:pointer;margin-top:4px}
+.filtros{display:flex;flex-direction:column;gap:8px;font-size:14px}
+.num{width:62px;min-height:34px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px "Red Hat Text",sans-serif}
 @media(max-width:700px){
  .painel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46vh;transform:translateY(calc(100% - 64px));transition:transform .3s}
  .painel.aberto{transform:none}
@@ -75,9 +92,23 @@ body.croqui .rot::after{background:#111}
     <h1>Brasília 3D</h1>
     <p class="sub">Arraste para girar, role para aproximar, botão direito ou dois dedos para mover. No teclado: setas andam, Shift + setas giram e inclinam, + e − aproximam.</p>
     <div class="estilo" role="group" aria-label="Estilo do desenho"><button id="e-maquete" aria-pressed="true">Maquete</button><button id="e-croqui" aria-pressed="false">Croqui a nanquim</button></div>
+    <div class="estilo" role="group" aria-label="Cor dos prédios" id="modos"><button data-m="0" aria-pressed="true">Escala</button><button data-m="1" aria-pressed="false">Altura</button><button data-m="2" aria-pressed="false">Zona PPCUB</button></div>
+    <div id="legenda" class="legenda"></div>
     <button class="gaveta" id="gaveta" aria-expanded="false">Camadas</button>
   </header>
   <div class="rol">
+    <h2>Buscar</h2>
+    <input id="busca" class="campo" type="search" placeholder="SQS 309 BL C, Catedral, Bloco A…" autocomplete="off" aria-label="Buscar prédio, endereço ou marco">
+    <ul id="res" class="res"></ul>
+    <h2>Prédio selecionado</h2>
+    <p class="nota" id="cardvazio" style="margin:0">Clique num prédio para ver os dados.</p>
+    <dl class="card" id="card" hidden></dl>
+    <h2>Filtrar prédios</h2>
+    <div class="filtros">
+      <label>Pavimentos de <input id="fmin" class="num" type="number" min="0" max="40" value="0" aria-label="Pavimentos mínimo"> a <input id="fmax" class="num" type="number" min="0" max="40" value="40" aria-label="Pavimentos máximo"></label>
+      <label class="c"><input type="checkbox" id="fpub"> Só imóveis públicos marcados (funcionais, Congresso, UnB, Forças)</label>
+      <span class="nota" id="fcount" style="margin:0"></span>
+    </div>
     <h2>Edificações por escala de Lúcio Costa</h2>
     <div id="escalas"></div>
     <h2>Cidade</h2>
@@ -158,6 +189,8 @@ camada("relevo", "Relevo", "#e4dccb", "#cidade");
 camada("agua", "Lago Paranoá e córregos", "#78aac0", "#cidade");
 camada("vias", "Ruas, eixos e rodovias", "#f4efe3", "#cidade");
 camada("rotulos", "Nomes dos marcos", "#14161a", "#cidade");
+camada("orto", "Ortofoto 2021 no chão (7,7 MB)", "#8a9a6a", "#cidade", false);
+camada("arvores", "Árvores (234 mil)", "#5f8f4e", "#cidade", true, () => fazArvores());
 const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
 FUN.forEach(([n, c]) => camada("f-" + n, n, c, "#funcionais", false));
 camada("vagos", "Com unidade vaga", "#e0483a", "#funcionais", false);
@@ -199,18 +232,32 @@ function rotular(obj, titulo, texto) { obj.userData.ficha = [titulo, texto]; int
 
 // ---------- detalhe dos blocos no shader: lajes a cada 3 m, faixas de janela, montantes, pilotis e cobertura ----------
 // tipo: 0 residencial (pilotis + janelas em fita), 1 gregária/monumental (pano de vidro), 2 bucólica/outros (janelas menores)
+// textura com um texel por prédio: r = altura, g = visível (filtros), b = território do PPCUB + 1, a = selecionado
+const UNI = { tDados: { value: new THREE.DataTexture(new Float32Array([10, 1, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType) },
+  uModo: { value: 0 }, uTP: { value: [] } };
+const COR_TP = ["#9a9a9a", "#e3a93a", "#7fb069", "#e07a5f", "#4f9fd1", "#b08cc9", "#5fb3a3", "#9ecae1", "#f2c14e", "#d4a5a5", "#8d99ae", "#c9ad7f", "#a3a380"];
+UNI.uTP.value = COR_TP.map(c => new THREE.Color(c));
 function detalhar(mat, tipo, pilotis) {
   mat.side = THREE.DoubleSide;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTipo = { value: tipo }; sh.uniforms.uPil = { value: pilotis ? 1 : 0 };
+    sh.uniforms.tDados = UNI.tDados; sh.uniforms.uModo = UNI.uModo; sh.uniforms.uTP = UNI.uTP;
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float _base; attribute float _alt; varying float vBase; varying float vAlt; varying vec3 vWP; varying vec3 vWN;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vBase = _base; vAlt = _alt;");
+      .replace("#include <common>", "#include <common>\nattribute float _base; attribute float _alt; attribute float _id; varying float vBase; varying float vAlt; varying float vId; varying vec3 vWP; varying vec3 vWN;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vBase = _base; vAlt = _alt; vId = _id;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform float uTipo, uPil; varying float vBase; varying float vAlt; varying vec3 vWP; varying vec3 vWN;
+uniform float uTipo, uPil, uModo; uniform sampler2D tDados; uniform vec3 uTP[13];
+varying float vBase; varying float vAlt; varying float vId; varying vec3 vWP; varying vec3 vWN;
+vec3 rampaAlt(float h){
+  vec3 c0 = vec3(.98,.89,.52), c1 = vec3(.99,.52,.10), c2 = vec3(.85,.13,.03), c3 = vec3(.45,.01,.02), c4 = vec3(.10,0.,.03);
+  return h < 10. ? mix(c0, c1, h / 10.) : h < 25. ? mix(c1, c2, (h - 10.) / 15.) : h < 45. ? mix(c2, c3, (h - 25.) / 20.) : mix(c3, c4, clamp((h - 45.) / 40., 0., 1.));
+}
 float faixa(float x, float a, float b){ return smoothstep(a - .03, a, x) - smoothstep(b, b + .03, x); }`)
       .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+vec4 dP = vec4(vAlt, 1., 0., 0.);
+if (vId > -.5) { int ii = int(vId + .5); dP = texelFetch(tDados, ivec2(ii % 256, ii / 256), 0); }
+if (dP.g < .5) discard;
 float hB = vWP.y - vBase;
 vec3 nW = normalize(vWN);
 bool parede = abs(nW.y) < .45;
@@ -219,6 +266,9 @@ float tW = dot(vWP.xz, tg);
 // pilotis: o térreo dos blocos residenciais fica livre, só com os pilares
 if (uPil > .5 && parede && vAlt > 9. && hB < 3.1 && hB > -.2) { if (fract(tW / 7.5) > .085) discard; }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+if (uModo > .5 && uModo < 1.5) diffuseColor.rgb = rampaAlt(dP.r);
+else if (uModo > 1.5) diffuseColor.rgb = uTP[int(dP.b + .5)];
+if (dP.a > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .32, .05), .75);
 float det = 0.;
 if (parede && vAlt > 2.5) {
   float lod = 1. - smoothstep(.6, 1.8, fwidth(hB));          // de longe, sem padrão (evita serrilhado)
@@ -309,6 +359,7 @@ baixar("./brasilia.glb.b64.txt").then(buf => new Promise((ok, erro) => loader.pa
     const el = document.createElement("div"); el.className = "rot"; el.textContent = nome.split(" – ")[0].replace("Catedral", "Catedral");
     document.body.appendChild(el); rotulos.push({ el, p: c });
   }
+  modeloPronto();
   $("#carga").style.opacity = 0; setTimeout(() => $("#carga").remove(), 600);
 }).catch(err => { $("#cargatxt").textContent = "Não foi possível carregar o modelo 3D."; console.error(err); });
 
@@ -384,7 +435,7 @@ $("#gaveta").addEventListener("click", () => { const p = $("#painel"); const a =
 // passe 1: cada malha desenha sua normal (vista) e uma classe (prédio, marco, chão, água...) num alvo com profundidade;
 // passe 2: as bordas saem das diferenças de normal, profundidade e classe, com o traço tremido e dobrado à mão.
 let croqui = false;
-const CLASSE = { relevo: .1, agua: .2, vias: .3, marcos: .5, plano: .6, pop: .7, gab: .8, vagos: .9 };
+const CLASSE = { relevo: .1, agua: .2, vias: .3, arvores: .27, marcos: .5, plano: .6, pop: .7, gab: .8, vagos: .9 };
 function classeDe(o) { let p = o; while (p) { for (const [k, g] of Object.entries(grupos)) if (g === p) return CLASSE[k] ?? (k.startsWith("f-") ? .85 : .4); p = p.parent; } return .4; }
 const matsId = {};
 function matId(c) {
@@ -472,6 +523,235 @@ $("#e-maquete").addEventListener("click", () => estilo(false));
 $("#e-croqui").addEventListener("click", () => estilo(true));
 if (location.hash === "#croqui") estilo(true);
 else { try { if (localStorage.getItem("estilo") === "croqui") estilo(true); } catch (e) {} }
+
+
+// ================== consulta: tabela de prédios, filtros, cores, ficha e busca ==================
+let PR = null, NPR = 0, texDados = null, selId = -1, malhasPredios = [];
+const pPredios = fetch("./predios.json").then(r => r.json()).then(j => {
+  PR = j; NPR = j.a.length;
+  const W = 256, Hh = Math.ceil(NPR / W);
+  const arr = new Float32Array(W * Hh * 4);
+  for (let i = 0; i < NPR; i++) { arr[i * 4] = j.a[i]; arr[i * 4 + 1] = 1; arr[i * 4 + 2] = j.t[i] + 1; }
+  texDados = new THREE.DataTexture(arr, W, Hh, THREE.RGBAFormat, THREE.FloatType);
+  texDados.magFilter = texDados.minFilter = THREE.NearestFilter; texDados.needsUpdate = true;
+  UNI.tDados.value = texDados;
+  // os Ministérios vêm do cadastro como um polígono por fileira: somem e entram as 17 lâminas (ver abaixo)
+  PR.oculto = new Set(); j.n.forEach((n, i) => { if (n.toUpperCase() === "MINISTÉRIOS") PR.oculto.add(i); });
+  aplicaFiltros();
+  return j;
+});
+const pav = i => PR.p[i] || Math.max(1, Math.round(PR.a[i] / 3.2));
+function aplicaFiltros() {
+  if (!texDados) return;
+  const mn = +$("#fmin").value || 0, mx = +$("#fmax").value || 99, pub = $("#fpub").checked;
+  const d = texDados.image.data; let n = 0;
+  for (let i = 0; i < NPR; i++) {
+    const p = pav(i);
+    const ok = !PR.oculto.has(i) && p >= mn && p <= mx && (!pub || PR.f[i] > 0);
+    d[i * 4 + 1] = ok ? 1 : 0; if (ok) n++;
+  }
+  texDados.needsUpdate = true;
+  $("#fcount").textContent = `${n.toLocaleString("pt-BR")} de ${NPR.toLocaleString("pt-BR")} prédios visíveis`;
+}
+["#fmin", "#fmax", "#fpub"].forEach(id => $(id).addEventListener("input", aplicaFiltros));
+$("#fpub").addEventListener("change", aplicaFiltros);
+
+// modos de cor
+const LEG = {
+  0: () => ESC.map(([n, c]) => `<span><i style="background:${c}"></i>${n.replace("Escala ", "")}</span>`).join(""),
+  1: () => `<div class="rampa"></div><div class="rl"><span>0 m</span><span>10</span><span>25</span><span>45</span><span>80+ m</span></div>`,
+  2: () => PR ? PR.tps.map(([t, n], i) => `<span title="${n}"><i style="background:${COR_TP[i + 1]}"></i>${t} ${n}</span>`).join("") : ""
+};
+function modo(m) {
+  UNI.uModo.value = m;
+  document.querySelectorAll("#modos button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.m === m));
+  $("#legenda").innerHTML = LEG[m]();
+}
+document.querySelectorAll("#modos button").forEach(b => b.addEventListener("click", () => modo(+b.dataset.m)));
+pPredios.then(() => modo(UNI.uModo.value));
+
+// ficha
+const MARCAS = [[1, "Imóvel funcional da União (Executivo)"], [2, "Imóvel do Congresso"], [4, "Imóvel da UnB"], [8, "PNR das Forças (citado)"]];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function seleciona(i) {
+  if (texDados && selId >= 0) texDados.image.data[selId * 4 + 3] = 0;
+  selId = i;
+  if (texDados && i >= 0) { texDados.image.data[i * 4 + 3] = 1; texDados.needsUpdate = true; }
+}
+function mostraFicha(linhas, titulo, ir) {
+  const c = $("#card"); $("#cardvazio").hidden = true; c.hidden = false;
+  c.innerHTML = `<div class="nm">${esc(titulo)}</div>` + linhas.filter(l => l[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + (ir ? `<button id="irpara">Ir até ele</button>` : "");
+  if (ir) $("#irpara").addEventListener("click", ir);
+  if (innerWidth <= 700) { $("#painel").classList.add("aberto"); }
+}
+function fichaPredio(i) {
+  seleciona(i);
+  const tp = PR.t[i] >= 0 ? PR.tps[PR.t[i]] : null;
+  const marcas = MARCAS.filter(([b]) => PR.f[i] & b).map(m => m[1]).join("; ");
+  mostraFicha([
+    ["Endereço", PR.e[i] || "sem lote registrado"],
+    ["Escala", PR.escalas[PR.s[i]]],
+    ["Setor", PR.setores[PR.g[i]]],
+    ["Pavimentos", PR.p[i] ? `${PR.p[i]} (cadastro)` : "não informado"],
+    ["Altura", `${PR.a[i].toLocaleString("pt-BR")} m (aprox.)`],
+    ["Território", tp ? `${tp[0]} · ${tp[1]}` : ""],
+    ["Unidade", PR.u[i] >= 0 ? PR.ups[PR.u[i]] : ""],
+    ["Imóvel público", marcas]
+  ], PR.n[i] || PR.e[i] || "Edificação", () => voa(PR.x[i], PR.y[i], PR.z[i]));
+}
+function voa(x, y, z) {
+  const alvo = P(x, y, z + 8);
+  const dir = camera.position.clone().sub(controls.target); dir.y = 0;
+  if (dir.lengthSq() < 1) dir.set(0, 0, 1);
+  dir.normalize().multiplyScalar(330); dir.y = 210;
+  voo = { t: 0, c0: camera.position.clone(), a0: controls.target.clone(), c1: alvo.clone().add(dir), a1: alvo };
+}
+
+// clique (sem arrastar) num prédio
+let baixo = null;
+canvas.addEventListener("pointerdown", e => { baixo = [e.clientX, e.clientY]; });
+canvas.addEventListener("click", e => {
+  if (!baixo || Math.hypot(e.clientX - baixo[0], e.clientY - baixo[1]) > 5 || croqui) return;
+  const r = canvas.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const alvos = [...ESC.map(([n]) => grupos[n]), ...FUN.map(([n]) => grupos["f-" + n]), grupos.marcos, ...interativos].filter(g => { let p = g; while (p) { if (!p.visible) return false; p = p.parent; } return true; });
+  for (const h of ray.intersectObjects(alvos, true)) {
+    const ga = h.object.geometry.attributes._id;
+    if (ga && h.face && PR) {
+      const id = Math.round(ga.getX(h.face.a));
+      if (id >= 0) { if (texDados.image.data[id * 4 + 1] < .5) continue; fichaPredio(id); return; }
+    }
+    let o = h.object; while (o && !o.userData.ficha) o = o.parent;
+    if (o) { seleciona(-1); mostraFicha([["", o.userData.ficha[1]]], o.userData.ficha[0]); return; }
+    const nome = h.object.userData.name || (h.object.parent && h.object.parent.userData.name);
+    if (nome) { seleciona(-1); mostraFicha([["Tipo", "Marco de Niemeyer (modelo procedural)"]], nome.split(" – ")[0]); return; }
+  }
+});
+
+// busca
+const tira = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+let indice = null;
+function montaIndice() {
+  indice = [];
+  for (let i = 0; i < NPR; i++) {
+    if (PR.oculto.has(i)) continue;
+    const t = PR.n[i] || PR.e[i]; if (!t) continue;
+    indice.push({ k: " " + tira(PR.n[i] + " " + PR.e[i]).replace(/[^A-Z0-9]+/g, " "), t, s: PR.n[i] ? PR.e[i] : `${PR.escalas[PR.s[i]]} · ${pav(i)} pav.`, i });
+  }
+  for (const r of rotulos) indice.push({ k: " " + tira(r.el.textContent), t: r.el.textContent, s: "Marco de Niemeyer", p: r.p });
+  const centro = r => r.reduce((a, p) => [a[0] + p[0] / r.length, a[1] + p[1] / r.length], [0, 0]);
+  if (D) {
+    for (const b of D.congresso) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " " + b.casa).replace(/[^A-Z0-9]+/g, " "), t: b.e, s: `${b.casa} · ${b.cat}`, xyz: [c[0], c[1], b.z] }); }
+    for (const b of D.unb.blocos) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " UNB").replace(/[^A-Z0-9]+/g, " "), t: b.e, s: "UnB · imóvel residencial", xyz: [c[0], c[1], b.z] }); }
+    for (const b of D.forcas) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " " + b.f).replace(/[^A-Z0-9]+/g, " "), t: b.e, s: `PNR · ${b.f}`, xyz: [c[0], c[1], b.z] }); }
+  }
+  for (const m of (D ? D.ministerios.blocos : [])) { const c = m.r.reduce((a, p) => [a[0] + p[0] / m.r.length, a[1] + p[1] / m.r.length], [0, 0]); indice.push({ k: " " + tira(m.e + " MINISTERIO").replace(/[^A-Z0-9]+/g, " "), t: m.e, s: "Lâmina da Esplanada dos Ministérios", xyz: [c[0], c[1], m.z] }); }
+}
+$("#busca").addEventListener("input", () => {
+  const q = tira($("#busca").value).trim(); const ul = $("#res");
+  if (q.length < 2 || !PR) { ul.innerHTML = ""; return; }
+  if (!indice) montaIndice();
+  const tk = q.replace(/[^A-Z0-9]+/g, " ").trim().split(" "); const out = [];
+  const frase = " " + tk.join(" ");
+  for (const it of indice) { if (tk.every(t => it.k.includes(" " + t))) { out.push(it); if (out.length >= 400) break; } }
+  out.sort((a, b) => ((b.k.includes(frase + " ") || b.k.endsWith(frase)) - (a.k.includes(frase + " ") || a.k.endsWith(frase))) || (b.xyz ? 1 : 0) - (a.xyz ? 1 : 0) || a.t.length - b.t.length);
+  out.length = Math.min(out.length, 12);
+  ul.innerHTML = out.length ? out.map((it, n) => `<li><button data-n="${n}"><b>${esc(it.t)}</b><span>${esc(it.s)}</span></button></li>`).join("") : `<li class="nota">Nada encontrado.</li>`;
+  ul.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const it = out[+b.dataset.n];
+    if (it.i !== undefined) { fichaPredio(it.i); voa(PR.x[it.i], PR.y[it.i], PR.z[it.i]); }
+    else if (it.p) { seleciona(-1); voo = { t: 0, c0: camera.position.clone(), a0: controls.target.clone(), c1: it.p.clone().add(new THREE.Vector3(260, 200, 260)), a1: it.p.clone() }; mostraFicha([["Tipo", "Marco de Niemeyer"]], it.t); }
+    else if (it.xyz) { seleciona(-1); voa(...it.xyz); mostraFicha([["", it.s]], it.t); }
+  }));
+});
+
+// Ministérios (17 lâminas + anexos) e gramado da Esplanada
+function comAtributos(geo, z0, h) {
+  const n = geo.attributes.position.count;
+  geo.setAttribute("_base", new THREE.BufferAttribute(new Float32Array(n).fill(z0), 1));
+  geo.setAttribute("_alt", new THREE.BufferAttribute(new Float32Array(n).fill(h), 1));
+  geo.setAttribute("_id", new THREE.BufferAttribute(new Float32Array(n).fill(-1), 1));
+  return geo;
+}
+function esplanada() {
+  const gM = grupos["Escala Monumental"];
+  const mL = new THREE.MeshStandardMaterial({ color: "#e3c27a", roughness: .85 }); detalhar(mL, 1, false);
+  const mA = new THREE.MeshStandardMaterial({ color: "#d9b871", roughness: .9 }); detalhar(mA, 2, false);
+  for (const b of D.ministerios.blocos) {
+    const m = prisma(b.r, b.z - 1, b.z + b.h, mL); comAtributos(m.geometry, b.z - 1, b.h + 1);
+    rotular(m, b.e, `Lâmina de ${Math.round(b.h)} m · projeção ${b.e.includes("sem projeção") ? "inferida pelo espaçamento das demais" : "registrada"}`); gM.add(m);
+  }
+  for (const a of D.ministerios.anexos) { const m = prisma(a.r, a.z - 1, a.z + a.h, mA); comAtributos(m.geometry, a.z - 1, a.h + 1); gM.add(m); }
+  const G = D.gramado, pos = [], idx = [];
+  for (const v of G.v) pos.push(v[0], v[2], -v[1]);
+  for (let i = 0; i < G.nv; i++) for (let j = 0; j < G.nu; j++) {
+    const a = i * (G.nu + 1) + j, b = a + 1, c = a + G.nu + 1, d = c + 1; idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const gram = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: "#8fbf6a", roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  rotular(gram, "Gramado da Esplanada", "Canteiro central do Eixo Monumental (contorno aproximado)");
+  grupos.relevo.add(gram);
+}
+
+// ortofoto 2021 no relevo (carregada só quando ligada)
+let ortoTex = null, relevoMesh = null, relevoCor = null;
+async function orto(liga) {
+  if (!relevoMesh) scene.traverse(x => { if (!relevoMesh && x.isMesh && (x.userData.name === "Relevo" || (x.parent && x.parent.userData.name === "Relevo"))) relevoMesh = x; });
+  if (!relevoMesh) return;
+  const mat = relevoMesh.material; relevoCor ||= mat.color.clone();
+  if (!liga) { mat.map = null; mat.color.copy(relevoCor); mat.needsUpdate = true; return; }
+  if (!ortoTex) {
+    const meta = await fetch("./orto2021.json").then(r => r.json()); const bb = meta.bbox;
+    const g = relevoMesh.geometry, p = g.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) - bb.x0) / (bb.x1 - bb.x0); uv[i * 2 + 1] = (-p.getZ(i) - bb.y0) / (bb.y1 - bb.y0); }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    ortoTex = await new THREE.TextureLoader().loadAsync("./orto2021.jpg");
+    ortoTex.colorSpace = THREE.SRGBColorSpace; ortoTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  }
+  if (!$("#cb-orto").checked) return;
+  mat.map = ortoTex; mat.color.set("#ffffff"); mat.needsUpdate = true;
+}
+$("#cb-orto").addEventListener("change", e => orto(e.target.checked));
+
+// árvores: copas instanciadas (pontos do cadastro e matas da IDE-DF)
+let arvoresFeitas = false;
+async function fazArvores() {
+  if (arvoresFeitas) return; arvoresFeitas = true;
+  const n = (await fetch("./arvores.json").then(r => r.json())).n;
+  const bin = atob((await fetch("./arvores.b64.txt").then(r => r.text())).trim());
+  const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const xy = new Int16Array(u8.buffer, 0, n * 2), zz = new Int16Array(u8.buffer, n * 4, n), sc = new Uint8Array(u8.buffer, n * 6, n);
+  const geo = new THREE.OctahedronGeometry(1, 0);
+  { const p = geo.attributes.position, nn = geo.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize(); nn.setXYZ(i, v.x, v.y, v.z); } }
+  geo.scale(1, .8, 1);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: .95 }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const k = sc[i] / 100, r = 3.3 * k;
+    p.set(xy[i * 2], zz[i] / 10 + 990 + 2.2 * k + r * .6, -xy[i * 2 + 1]); s.set(r, r * 1.1, r);
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 2.399) % 6.283);
+    m.compose(p, q, s); im.setMatrixAt(i, m);
+    c.setHSL(.27 + ((i * 7919) % 100) / 1400, .42, .28 + ((i * 104729) % 100) / 900); im.setColorAt(i, c);
+  }
+  im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false;
+  grupos.arvores.add(im);
+}
+
+function modeloPronto() {
+  // apaga do modelo os polígonos "MINISTÉRIOS" (um por fileira); no lugar entram as lâminas
+  Promise.all([pPredios, pDados]).then(() => {
+    scene.traverse(x => {
+      const ga = x.isMesh && x.geometry.attributes._id; if (!ga) return;
+      const pos = x.geometry.attributes.position; let k = 0;
+      for (let i = 0; i < ga.count; i++) if (PR.oculto.has(Math.round(ga.getX(i)))) { pos.setXYZ(i, 0, -9000, 0); k++; }
+      if (k) { pos.needsUpdate = true; x.geometry.computeBoundingSphere(); }
+    });
+    esplanada();
+    malhasPredios = ESC.map(([n]) => grupos[n]);
+  });
+  if ($("#cb-arvores").checked) fazArvores();
+}
 
 // ---------- teclado: setas andam, Shift+setas giram/inclinam, + / − aproximam ----------
 const teclas = new Set();
