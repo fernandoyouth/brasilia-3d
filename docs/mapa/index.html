@@ -234,7 +234,7 @@ for (const [id, nome, cor, f] of [["emb", "Embaixadas", "#b8860b", () => fazEmba
     ["escolas", "Escolas públicas", "#f6c445", () => fazEscolas()], ["saude", "Saúde", "#c1121f", () => fazSaude()],
     ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Museus e centros culturais (114)", "#9b5de5", () => fazCultura()],
     ["esporte", "Mobiliário de esporte e lazer (630)", "#118ab2", () => fazEsporte()], ["feiras", "Feiras livres", "#e76f51", () => fazFeiras()],
-    ["parques", "Parques urbanos", "#2d6a4f", () => fazParques()], ["seg", "Segurança: PM, Polícia Civil, Bombeiros", "#1d4e89", () => fazSeguranca()]]) {
+    ["parques", "Parques urbanos", "#2d6a4f", () => fazParques()], ["clubes", "Clubes (62)", "#3a6ea5", () => fazClubes()], ["seg", "Segurança: PM, Polícia Civil, Bombeiros", "#1d4e89", () => fazSeguranca()]]) {
   camada(id, nome, cor, "#equip", false, f);
   $("#equip").insertAdjacentHTML("beforeend", `<div id="${id}-leg" class="legenda" style="margin:0 0 6px 28px"></div>`);
 }
@@ -935,6 +935,18 @@ const fazEsporte = () => pDados.then(() => {
   legenda("#esporte-leg", [["Parque infantil", "#ffd166"], ["Quadra poliesportiva", "#06d6a0"], ["Quadra de areia", "#f4d35e"], ["Ginástica ao ar livre", "#118ab2"], ["PEC", "#8ac926"], ["Campo", "#2a9d8f"], ["Skate", "#9b5de5"]]);
 });
 
+
+// ================== clubes ==================
+const COR_CLU = ["#5f6f3a", "#3a6ea5", "#c8553d", "#7cb518"];
+let pClu = null;
+const fazClubes = () => (pClu ||= fetch("./clubes.json").then(r => r.json()).then(C => {
+  const ficha = c => [c.n, [C.cats[c.c], c.a ? `${c.a.toLocaleString("pt-BR")} ha` : "", c.esp, c.e, `fonte: ${c.s}`].filter(Boolean).join(" · ")];
+  for (const c of C.itens) if (c.r) contorno("clubes", c.r, COR_CLU[c.c], 2.5, ficha(c));
+  pontos("clubes", C.itens, c => COR_CLU[c.c], 13, ficha, 10);
+  const ha = Math.round(C.itens.reduce((s, c) => s + c.a, 0));
+  legenda("#clubes-leg", C.cats.map((n, i) => [`${n} (${C.itens.filter(c => c.c === i).length})`, COR_CLU[i]]),
+    `Lotes contornados somam ${ha} ha, quase todos na orla do Lago (Setores de Clubes Sul e Norte). OpenStreetMap + cadastro da Secult‑DF (2012).`);
+}));
 
 // ================== árvores frutíferas (Pomar Urbano · iNaturalist) ==================
 const COR_FRUT = ["#e09f3e", "#4c9a5b", "#d1495b"], GRUPO_FRUT = ["Nativa do Cerrado", "Brasileira de outros biomas", "Exótica"];
