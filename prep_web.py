@@ -76,7 +76,42 @@ for forca, end, fonte in FORCAS:
     cc = np.array(ring).mean(0)
     forcas.append({"f": forca, "e": end, "fonte": fonte, "h": 22, "z": chao(*cc), "r": [r2(v) for v in ring]})
 print("congresso", len(cong), "forcas", len(forcas))
-out = {"lago": lago, "congresso": cong, "forcas": forcas, "plano": plano, "populacao": pop, "gabarito": gab}
+# UnB: blocos confirmados nas ofertas da Fila Virtual da SPI/UnB (ago-out/2026) e quadras citadas pela própria UnB
+import re as _re
+from shapely.ops import unary_union as _uu
+UNB_BLOCOS = {"SQN 109": "IJ", "SQN 212": "CEFI", "SQN 214": "BCEFIJK", "SQN 310": "EG"}
+UNB_QUADRAS = [("SQN 205", "imóveis funcionais para servidores"), ("SQN 206", "imóveis funcionais para servidores"),
+               ("SQN 107", "imóveis para locação (citada pela UnB)")]
+def lote(end):
+    for f in lotes:
+        e = (f["properties"].get("pu_end_usual") or "").upper()
+        if e.endswith(end):
+            g = _shape(f["geometry"]); return g if g.geom_type == "Polygon" else max(g.geoms, key=lambda x: x.area)
+def loc_ring(g):
+    return [[round(x - 190600, 1), round(y - 8251400, 1)] for x, y in g.exterior.coords]
+unb_b = []
+for q, bls in UNB_BLOCOS.items():
+    for bl in bls:
+        g = lote(f"{q} BL {bl}")
+        if g is None: print("unb nao achei", q, bl); continue
+        r = loc_ring(g); cc = np.array(r).mean(0)
+        unb_b.append({"e": f"{q} BL {bl}", "z": chao(*cc), "h": 22, "r": r})
+def quadra(q):
+    gs = [_shape(f["geometry"]) for f in lotes if _re.search(r"\b" + q + r" BL\b", (f["properties"].get("pu_end_usual") or "").upper())]
+    return _uu(gs).convex_hull.buffer(28) if gs else None
+unb_q = []
+for q, desc in UNB_QUADRAS:
+    g = quadra(q)
+    if g is None: print("unb quadra nao achei", q); continue
+    r = loc_ring(g.simplify(3)); cc = np.array(r).mean(0)
+    unb_q.append({"e": q, "desc": desc, "z": chao(*cc), "r": r})
+g206, g208 = quadra("SQN 206"), quadra("SQN 208")
+q207 = None
+if g206 is not None and g208 is not None:
+    c = (np.array(g206.centroid.coords[0]) + np.array(g208.centroid.coords[0])) / 2 - (190600, 8251400)
+    q207 = {"c": [round(float(c[0]), 1), round(float(c[1]), 1)], "z": chao(*c)}
+print("unb blocos", len(unb_b), "quadras", len(unb_q), "q207", q207)
+out = {"lago": lago, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")

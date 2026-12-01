@@ -84,12 +84,12 @@ body.croqui .rot::after{background:#111}
     <div id="cidade"></div>
     <h2>Plano e dados</h2>
     <div id="dados"></div>
-    <h2>Congresso e Forças Armadas</h2>
+    <h2>Congresso, UnB e Forças Armadas</h2>
     <div id="congresso"></div>
     <p class="nota" style="margin-top:4px">As Forças não publicam a lista dos seus cerca de 9,4 mil imóveis funcionais em Brasília (Gazeta do Povo, 2020); aqui entram só os blocos que elas próprias citaram como PNR.</p>
     <h2>Imóveis funcionais da União</h2>
     <div id="funcionais"></div>
-    <p class="nota">Fontes: Câmara e Senado (imóveis funcionais publicados), Comando Militar do Planalto e Com7ºDN (PNR citados), IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
+    <p class="nota">Fontes: Câmara e Senado (imóveis funcionais publicados), SPI/UnB (Fila Virtual) e normas da UnB, Comando Militar do Planalto e Com7ºDN (PNR citados), IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
   </div>
 </aside>
 <div class="ficha" id="ficha" role="status"></div>
@@ -179,6 +179,18 @@ const fazForcas = () => pDados.then(() => {
 });
 camada("c-Câmara", "Câmara dos Deputados", "#2e8b57", "#congresso", false, fazCongresso("Câmara"));
 camada("c-Senado", "Senado Federal", "#2b5fa8", "#congresso", false, fazCongresso("Senado"));
+const fazUnB = () => pDados.then(() => {
+  const g = grupos.unb; if (g.children.length) return;
+  const mB = new THREE.MeshStandardMaterial({ color: "#1d5c96", emissive: "#0a2240", roughness: .5 });
+  const mQ = new THREE.MeshStandardMaterial({ color: "#3d8fd6", transparent: true, opacity: .38, roughness: .9, depthWrite: false });
+  for (const b of D.unb.blocos) { const p = prisma(b.r, b.z - 0.5, b.z + b.h + 1.5, mB, 1.12); rotular(p, b.e, "UnB · imóvel residencial para locação (ofertado na Fila Virtual da SPI, 2026)"); g.add(p); }
+  for (const q of D.unb.quadras) { const p = prisma(q.r, q.z - 1, q.z + 3, mQ, 1); p.renderOrder = 2; rotular(p, q.e + " · UnB", q.desc + " (blocos não identificados um a um)"); g.add(p); }
+  if (D.unb.q207) {
+    const c = D.unb.q207.c, disco = new THREE.Mesh(new THREE.CylinderGeometry(95, 95, 4, 40), new THREE.MeshStandardMaterial({ color: "#e0893a", transparent: true, opacity: .75 }));
+    disco.position.copy(P(c[0], c[1], D.unb.q207.z + 2)); rotular(disco, "SQN 207 · UnB", "Última superquadra vazia do Plano Piloto; a UnB planeja vender os terrenos (posição aproximada)"); g.add(disco);
+  }
+});
+camada("unb", "UnB: blocos e quadras", "#1d5c96", "#congresso", false, fazUnB);
 camada("forcas", "Forças Armadas: blocos citados em fontes públicas", "#6b7b3a", "#congresso", false, fazForcas);
 
 const ficha = $("#ficha");
