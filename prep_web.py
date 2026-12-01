@@ -52,7 +52,31 @@ X0, Y0 = 190600, 8251400
 loc = lambda cs: [[round(x - X0 if abs(x) > 1e5 else x, 1), round(y - Y0 if abs(y) > 1e6 else y, 1)] for x, y in cs]
 lago = [[loc(p.exterior.coords)] + [loc(h.coords) for h in p.interiors] for p in polys]
 print("lago", len(lago), sum(len(p[0]) for p in lago))
-out = {"lago": lago, "plano": plano, "populacao": pop, "gabarito": gab}
+# imóveis do Congresso (Câmara e Senado já publicam) — só endereço do bloco
+cong = []
+for d in json.load(open(f"{H}/scene/congresso.json")):
+    cong.append({"casa": d["casa"], "e": d["endereco"], "cat": d.get("categoria", ""), "h": round(d.get("h") or 18, 1),
+                 "z": round(d["z"], 1), "r": [r2(v) for v in d["ring"]]})
+# Forças Armadas: só blocos citados como PNR em fontes públicas das próprias Forças (amostra, não inventário)
+FORCAS = [("Exército", "SQS 209 BL G", "Comando Militar do Planalto, notícia de entrega de PNR revitalizados (jan/2022)"),
+          ("Exército", "SQS 209 BL I", "Comando Militar do Planalto, notícia de entrega de PNR revitalizados (jan/2022)"),
+          ("Marinha", "SQS 113 BL G", "Com7ºDN, Notícias do Cerrado nº 24 (censo ocupacional dos PNR, 2025)"),
+          ("Marinha", "SQS 113 BL I", "Com7ºDN, Notícias do Cerrado nº 24 (censo ocupacional dos PNR, 2025)")]
+from shapely.geometry import shape as _shape
+lotes = json.load(open(f"{H}/data/lotes_registrados.geojson"))["features"]
+forcas = []
+for forca, end, fonte in FORCAS:
+    q, bl = end.split(" BL ")
+    alvo = [f for f in lotes if (f["properties"].get("pu_end_usual") or "").upper().endswith(f"{q} BL {bl}") or
+            (f["properties"].get("pu_end_usual") or "").upper().endswith(f"{q} BLOCO {bl}")]
+    if not alvo:
+        print("nao achei", end); continue
+    g = _shape(alvo[0]["geometry"]); g = g if g.geom_type == "Polygon" else max(g.geoms, key=lambda x: x.area)
+    ring = [[x - 190600, y - 8251400] for x, y in g.exterior.coords]
+    cc = np.array(ring).mean(0)
+    forcas.append({"f": forca, "e": end, "fonte": fonte, "h": 22, "z": chao(*cc), "r": [r2(v) for v in ring]})
+print("congresso", len(cong), "forcas", len(forcas))
+out = {"lago": lago, "congresso": cong, "forcas": forcas, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")

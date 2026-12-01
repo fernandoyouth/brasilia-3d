@@ -84,9 +84,12 @@ body.croqui .rot::after{background:#111}
     <div id="cidade"></div>
     <h2>Plano e dados</h2>
     <div id="dados"></div>
+    <h2>Congresso e Forças Armadas</h2>
+    <div id="congresso"></div>
+    <p class="nota" style="margin-top:4px">As Forças não publicam a lista dos seus cerca de 9,4 mil imóveis funcionais em Brasília (Gazeta do Povo, 2020); aqui entram só os blocos que elas próprias citaram como PNR.</p>
     <h2>Imóveis funcionais da União</h2>
     <div id="funcionais"></div>
-    <p class="nota">Fontes: IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
+    <p class="nota">Fontes: Câmara e Senado (imóveis funcionais publicados), Comando Militar do Planalto e Com7ºDN (PNR citados), IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
   </div>
 </aside>
 <div class="ficha" id="ficha" role="status"></div>
@@ -158,6 +161,25 @@ camada("rotulos", "Nomes dos marcos", "#14161a", "#cidade");
 const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
 FUN.forEach(([n, c]) => camada("f-" + n, n, c, "#funcionais", false));
 camada("vagos", "Com unidade vaga", "#e0483a", "#funcionais", false);
+const fazCongresso = casa => () => pDados.then(() => {
+  const g = grupos["c-" + casa]; if (g.children.length) return;
+  const m = new THREE.MeshStandardMaterial({ color: casa === "Câmara" ? "#2e8b57" : "#2b5fa8", emissive: casa === "Câmara" ? "#0d2b1a" : "#0b1e3b", roughness: .5 });
+  for (const b of D.congresso.filter(x => x.casa === casa)) {
+    const p = prisma(b.r, b.z - 0.5, b.z + b.h + 1.5, m, 1.12);
+    rotular(p, b.e, `${casa} · ${b.cat}`); g.add(p);
+  }
+});
+const fazForcas = () => pDados.then(() => {
+  const g = grupos.forcas; if (g.children.length) return;
+  const cor = { "Exército": "#6b7b3a", "Marinha": "#1f3d73", "Aeronáutica": "#5aa0d8" };
+  for (const b of D.forcas) {
+    const p = prisma(b.r, b.z - 0.5, b.z + b.h + 1.5, new THREE.MeshStandardMaterial({ color: cor[b.f], roughness: .5 }), 1.12);
+    rotular(p, b.e, `PNR · ${b.f} · fonte: ${b.fonte}`); g.add(p);
+  }
+});
+camada("c-Câmara", "Câmara dos Deputados", "#2e8b57", "#congresso", false, fazCongresso("Câmara"));
+camada("c-Senado", "Senado Federal", "#2b5fa8", "#congresso", false, fazCongresso("Senado"));
+camada("forcas", "Forças Armadas: blocos citados em fontes públicas", "#6b7b3a", "#congresso", false, fazForcas);
 
 const ficha = $("#ficha");
 const interativos = [];
