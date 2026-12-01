@@ -232,7 +232,7 @@ const fazCiclovias = () => pDados.then(() => {
 camada("ciclo", "Ciclovias e ciclofaixas", "#d1342f", "#cidade", false, fazCiclovias);
 for (const [id, nome, cor, f] of [["emb", "Embaixadas", "#b8860b", () => fazEmbaixadas()], ["bus", "Paradas de ônibus", "#2b59c3", () => fazOnibus()], ["metro", "Metrô: linha e estações", "#1b7f4b", () => fazMetro()], ["trav", "Travessias do Eixão (contagem)", "#f77f00", () => fazTravessias()],
     ["escolas", "Escolas públicas", "#f6c445", () => fazEscolas()], ["saude", "Saúde", "#c1121f", () => fazSaude()],
-    ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Espaços culturais", "#9b5de5", () => fazCultura()],
+    ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Museus e centros culturais (114)", "#9b5de5", () => fazCultura()],
     ["esporte", "Mobiliário de esporte e lazer (630)", "#118ab2", () => fazEsporte()], ["feiras", "Feiras livres", "#e76f51", () => fazFeiras()],
     ["parques", "Parques urbanos", "#2d6a4f", () => fazParques()], ["seg", "Segurança: PM, Polícia Civil, Bombeiros", "#1d4e89", () => fazSeguranca()]]) {
   camada(id, nome, cor, "#equip", false, f);
@@ -889,10 +889,16 @@ const fazLazer = () => pDados.then(() => {
   pontos("lazer", D.lazer, l => /Parque infantil/.test(l.n) ? "#ffd166" : /PEC|Praça|livre|verde/.test(l.n) ? "#8ac926" : "#06d6a0", 9, l => [l.n, l.e || "Equipamento comunitário (IDE‑DF)"], 6);
   legenda("#lazer-leg", [["Quadras e campos", "#06d6a0"], ["Parque infantil", "#ffd166"], ["Praça, PEC, área livre", "#8ac926"]]);
 });
-const fazCultura = () => pDados.then(() => {
+const COR_CULT = ["#7b2cbf", "#e5383b", "#f4a261", "#2a9d8f", "#457b9d"];
+let pCult = null;
+const fazCultura = () => (pCult ||= fetch("./cultura.json").then(r => r.json()).then(C => {
   if (grupos.cultura.children.length) return;
-  pontos("cultura", D.cultura, () => "#9b5de5", 12, c => [c.n, "Espaço cultural (IDE‑DF)"]);
-});
+  const ficha = c => [c.n, [["Museu ou memorial", "Centro cultural ou galeria", "Teatro ou sala de música", "Biblioteca", "Cinema"][c.c], c.e, c.cap ? `${c.cap} lugares` : "", c.o, `fonte: ${c.s}`].filter(Boolean).join(" · ")];
+  pontos("cultura", C.itens.filter(c => !c.d), c => COR_CULT[c.c], 11, ficha, 10);
+  pontos("cultura", C.itens.filter(c => c.d), c => COR_CULT[c.c], 18, ficha, 12);
+  legenda("#cultura-leg", C.cats.map((n, i) => [`${n} (${C.itens.filter(c => c.c === i).length})`, COR_CULT[i]]),
+    "Pontos maiores: os principais. Cruzamento do cadastro da Secult‑DF (2012) com o OpenStreetMap, sem clubes, escolas e auditórios de órgãos; o que só aparece no cadastro de 2012 pode ter fechado.");
+}));
 
 
 
