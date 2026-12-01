@@ -48,6 +48,12 @@ body.croqui .rot::after{background:#111}
 .nota{font-size:12.5px;color:var(--mute);margin:14px 0 0;line-height:1.45}
 .nota a{color:inherit}
 .gaveta{display:none}
+.tempo{position:fixed;left:332px;right:16px;bottom:16px;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 16px 6px 6px;box-shadow:0 6px 22px rgba(0,0,0,.12);max-width:760px}
+.tempo button{width:40px;height:40px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:15px;cursor:pointer;flex:none}
+.tempo input{flex:1;accent-color:var(--acc);min-width:80px}
+.tempo b{font:700 18px "Red Hat Display",sans-serif;min-width:48px}
+.tempo label{font-size:13px;color:var(--mute)}
+#anoinfo{flex:none;max-width:240px;font-size:12px;line-height:1.3}
 .legenda{font-size:12px;color:var(--mute);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 10px}
 .legenda i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(0,0,0,.15)}
 .legenda .rampa{width:100%;height:10px;border-radius:3px;background:linear-gradient(90deg,#fdf2bf,#fdbf59,#ed6633,#b31a26,#590033)}
@@ -65,6 +71,8 @@ body.croqui .rot::after{background:#111}
 .filtros{display:flex;flex-direction:column;gap:8px;font-size:14px}
 .num{width:62px;min-height:34px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:16px "Red Hat Text",sans-serif}
 @media(max-width:700px){
+ .tempo{left:8px;right:8px;bottom:auto;top:56px;padding-right:10px}
+ #anoinfo{display:none}
  .painel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:46vh;transform:translateY(calc(100% - 64px));transition:transform .3s}
  .painel.aberto{transform:none}
  .gaveta{display:inline-block;position:absolute;right:12px;top:12px;min-height:36px}
@@ -115,6 +123,8 @@ body.croqui .rot::after{background:#111}
     <div id="cidade"></div>
     <h2>Plano e dados</h2>
     <div id="dados"></div>
+    <h2>Mobilidade e vida na quadra</h2>
+    <div id="equip"></div>
     <h2>Congresso, UnB e Forças Armadas</h2>
     <div id="congresso"></div>
     <p class="nota" style="margin-top:4px">As Forças não publicam a lista dos seus cerca de 9,4 mil imóveis funcionais em Brasília (Gazeta do Povo, 2020); aqui entram só os blocos que elas próprias citaram como PNR.</p>
@@ -124,6 +134,13 @@ body.croqui .rot::after{background:#111}
   </div>
 </aside>
 <div class="ficha" id="ficha" role="status"></div>
+<div class="tempo" id="tempo">
+  <button id="play" aria-label="Animar a ocupação ao longo dos anos">▶</button>
+  <label for="ano">Ano</label>
+  <input type="range" id="ano" min="0" max="13" value="13" step="1" aria-describedby="anotxt">
+  <b id="anotxt">Hoje</b>
+  <span id="anoinfo" class="nota" style="margin:0"></span>
+</div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 <script type="module">
@@ -211,6 +228,12 @@ const fazCiclovias = () => pDados.then(() => {
     .map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + `<span>${tot.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} km na área tombada e arredores (IDE‑DF)</span>`;
 });
 camada("ciclo", "Ciclovias e ciclofaixas", "#d1342f", "#cidade", false, fazCiclovias);
+for (const [id, nome, cor, f] of [["metro", "Metrô: linha e estações", "#1b7f4b", () => fazMetro()], ["trav", "Travessias do Eixão (contagem)", "#f77f00", () => fazTravessias()],
+    ["escolas", "Escolas públicas", "#f6c445", () => fazEscolas()], ["saude", "Saúde", "#c1121f", () => fazSaude()],
+    ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Espaços culturais", "#9b5de5", () => fazCultura()]]) {
+  camada(id, nome, cor, "#equip", false, f);
+  $("#equip").insertAdjacentHTML("beforeend", `<div id="${id}-leg" class="legenda" style="margin:0 0 6px 28px"></div>`);
+}
 document.getElementById("cidade").insertAdjacentHTML("beforeend", '<div id="ciclo-leg" class="legenda" style="margin:0 0 6px 28px"></div>');
 camada("orto", "Ortofoto 2021 no chão (7,7 MB)", "#8a9a6a", "#cidade", false);
 camada("arvores", "Árvores (234 mil)", "#5f8f4e", "#cidade", true, () => fazArvores());
@@ -257,20 +280,20 @@ function rotular(obj, titulo, texto) { obj.userData.ficha = [titulo, texto]; int
 // tipo: 0 residencial (pilotis + janelas em fita), 1 gregária/monumental (pano de vidro), 2 bucólica/outros (janelas menores)
 // textura com um texel por prédio: r = altura, g = visível (filtros), b = território do PPCUB + 1, a = selecionado
 const UNI = { tDados: { value: new THREE.DataTexture(new Float32Array([10, 1, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType) },
-  uModo: { value: 0 }, uTP: { value: [] } };
+  uModo: { value: 0 }, uTP: { value: [] }, uAno: { value: 99999 } };
 const COR_TP = ["#9a9a9a", "#e3a93a", "#7fb069", "#e07a5f", "#4f9fd1", "#b08cc9", "#5fb3a3", "#9ecae1", "#f2c14e", "#d4a5a5", "#8d99ae", "#c9ad7f", "#a3a380"];
 UNI.uTP.value = COR_TP.map(c => new THREE.Color(c));
 function detalhar(mat, tipo, pilotis) {
   mat.side = THREE.DoubleSide;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTipo = { value: tipo }; sh.uniforms.uPil = { value: pilotis ? 1 : 0 };
-    sh.uniforms.tDados = UNI.tDados; sh.uniforms.uModo = UNI.uModo; sh.uniforms.uTP = UNI.uTP;
+    sh.uniforms.tDados = UNI.tDados; sh.uniforms.uModo = UNI.uModo; sh.uniforms.uTP = UNI.uTP; sh.uniforms.uAno = UNI.uAno;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float _base; attribute float _alt; attribute float _id; varying float vBase; varying float vAlt; varying float vId; varying vec3 vWP; varying vec3 vWN;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vBase = _base; vAlt = _alt; vId = _id;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-uniform float uTipo, uPil, uModo; uniform sampler2D tDados; uniform vec3 uTP[13];
+uniform float uTipo, uPil, uModo, uAno; uniform sampler2D tDados; uniform vec3 uTP[13];
 varying float vBase; varying float vAlt; varying float vId; varying vec3 vWP; varying vec3 vWN;
 vec3 rampaAlt(float h){
   vec3 c0 = vec3(.98,.89,.52), c1 = vec3(.99,.52,.10), c2 = vec3(.85,.13,.03), c3 = vec3(.45,.01,.02), c4 = vec3(.10,0.,.03);
@@ -281,6 +304,8 @@ float faixa(float x, float a, float b){ return smoothstep(a - .03, a, x) - smoot
 vec4 dP = vec4(vAlt, 1., 0., 0.);
 if (vId > -.5) { int ii = int(vId + .5); dP = texelFetch(tDados, ivec2(ii % 256, ii / 256), 0); }
 if (dP.g < .5) discard;
+float anoP = mod(dP.a, 10000.);
+if (anoP > .5 && anoP > uAno) discard;
 float hB = vWP.y - vBase;
 vec3 nW = normalize(vWN);
 bool parede = abs(nW.y) < .45;
@@ -291,7 +316,7 @@ if (uPil > .5 && parede && vAlt > 9. && hB < 3.1 && hB > -.2) { if (fract(tW / 7
       .replace("#include <color_fragment>", `#include <color_fragment>
 if (uModo > .5 && uModo < 1.5) diffuseColor.rgb = rampaAlt(dP.r);
 else if (uModo > 1.5) diffuseColor.rgb = uTP[int(dP.b + .5)];
-if (dP.a > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .32, .05), .75);
+if (dP.a > 5000.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .32, .05), .75);
 float det = 0.;
 if (parede && vAlt > 2.5) {
   float lod = 1. - smoothstep(.6, 1.8, fwidth(hB));          // de longe, sem padrão (evita serrilhado)
@@ -442,10 +467,11 @@ function sondar() {
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
   const alvos = interativos.filter(o => { let p = o; while (p) { if (!p.visible) return false; p = p.parent; } return true; });
+  ray.params.Points.threshold = camera.position.distanceTo(controls.target) * .011;
   const hit = ray.intersectObjects(alvos, true)[0];
   if (!hit) { ficha.style.display = "none"; return; }
-  let o = hit.object; while (o && !o.userData.ficha) o = o.parent;
-  const [t, x] = o.userData.ficha;
+  let o = hit.object; while (o && !o.userData.ficha && !o.userData.fichas) o = o.parent;
+  const [t, x] = o.userData.fichas ? o.userData.fichas[hit.index] : o.userData.ficha;
   ficha.innerHTML = "<b></b><span></span>"; ficha.firstChild.textContent = t; ficha.lastChild.textContent = x;
   ficha.style.display = "block";
   ficha.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px"; ficha.style.top = (e.clientY + 14) + "px";
@@ -463,7 +489,7 @@ function classeDe(o) { let p = o; while (p) { for (const [k, g] of Object.entrie
 const matsId = {};
 function matId(c) {
   return matsId[c] ||= new THREE.ShaderMaterial({ uniforms: { uId: { value: c } }, side: THREE.DoubleSide,
-    vertexShader: "varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }",
+    vertexShader: "varying vec3 vN; void main(){ vec4 p = vec4(position, 1.); vec3 n = normal;\n#ifdef USE_INSTANCING\np = instanceMatrix * p; n = mat3(instanceMatrix) * n;\n#endif\nvN = normalize(normalMatrix * n); gl_Position = projectionMatrix * modelViewMatrix * p; }",
     fragmentShader: "uniform float uId; varying vec3 vN; void main(){ vec3 n = normalize(gl_FrontFacing ? vN : -vN); gl_FragColor = vec4(n*.5+.5, uId); }" });
 }
 const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
@@ -529,7 +555,7 @@ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), tinta); quad.frustumC
 const cenaTinta = new THREE.Scene(); cenaTinta.add(quad);
 const luzVista = new THREE.Vector3();
 function desenhaCroqui() {
-  scene.traverse(m => { if (m.isMesh && !m.userData.mo) { m.userData.mo = m.material; m.material = matId(classeDe(m)); } });
+  scene.traverse(m => { if (m.isMesh && !m.isLine2 && !m.userData.mo) { m.userData.mo = m.material; m.material = matId(classeDe(m)); } });
   const fundo = scene.background, nevoa = scene.fog; scene.background = null; scene.fog = null;
   renderer.setRenderTarget(rt); renderer.setClearColor(0x808080, 0); renderer.clear(); renderer.render(scene, camera);
   renderer.setRenderTarget(null); scene.background = fundo; scene.fog = nevoa;
@@ -548,13 +574,14 @@ if (location.hash === "#croqui") estilo(true);
 else { try { if (localStorage.getItem("estilo") === "croqui") estilo(true); } catch (e) {} }
 
 
+
 // ================== consulta: tabela de prédios, filtros, cores, ficha e busca ==================
 let PR = null, NPR = 0, texDados = null, selId = -1, malhasPredios = [];
 const pPredios = fetch("./predios.json").then(r => r.json()).then(j => {
   PR = j; NPR = j.a.length;
   const W = 256, Hh = Math.ceil(NPR / W);
   const arr = new Float32Array(W * Hh * 4);
-  for (let i = 0; i < NPR; i++) { arr[i * 4] = j.a[i]; arr[i * 4 + 1] = 1; arr[i * 4 + 2] = j.t[i] + 1; }
+  for (let i = 0; i < NPR; i++) { arr[i * 4] = j.a[i]; arr[i * 4 + 1] = 1; arr[i * 4 + 2] = j.t[i] + 1; arr[i * 4 + 3] = j.ano[i]; }
   texDados = new THREE.DataTexture(arr, W, Hh, THREE.RGBAFormat, THREE.FloatType);
   texDados.magFilter = texDados.minFilter = THREE.NearestFilter; texDados.needsUpdate = true;
   UNI.tDados.value = texDados;
@@ -597,9 +624,10 @@ pPredios.then(() => modo(UNI.uModo.value));
 const MARCAS = [[1, "Imóvel funcional da União (Executivo)"], [2, "Imóvel do Congresso"], [4, "Imóvel da UnB"], [8, "PNR das Forças (citado)"]];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function seleciona(i) {
-  if (texDados && selId >= 0) texDados.image.data[selId * 4 + 3] = 0;
+  if (texDados && selId >= 0) texDados.image.data[selId * 4 + 3] = PR.ano[selId];
   selId = i;
-  if (texDados && i >= 0) { texDados.image.data[i * 4 + 3] = 1; texDados.needsUpdate = true; }
+  if (texDados && i >= 0) texDados.image.data[i * 4 + 3] = PR.ano[i] + 10000;
+  if (texDados) texDados.needsUpdate = true;
 }
 function mostraFicha(linhas, titulo, ir) {
   const c = $("#card"); $("#cardvazio").hidden = true; c.hidden = false;
@@ -619,7 +647,8 @@ function fichaPredio(i) {
     ["Altura", `${PR.a[i].toLocaleString("pt-BR")} m (aprox.)`],
     ["Território", tp ? `${tp[0]} · ${tp[1]}` : ""],
     ["Unidade", PR.u[i] >= 0 ? PR.ups[PR.u[i]] : ""],
-    ["Imóvel público", marcas]
+    ["Imóvel público", marcas],
+    ["Área ocupada desde", PR.ano[i] ? (PR.ano[i] <= 1964 ? `${PR.ano[i]} (estimativa)` : `${PR.ano[i]} (mancha urbana)`) : ""]
   ], PR.n[i] || PR.e[i] || "Edificação", () => voa(PR.x[i], PR.y[i], PR.z[i]));
 }
 function voa(x, y, z) {
@@ -776,6 +805,88 @@ function modeloPronto() {
   if ($("#cb-arvores").checked) fazArvores();
 }
 
+// ================== linha do tempo: Brasília ocupada ano a ano ==================
+const ANO_MARCO = { "Palácio da Alvorada": 1958, "Congresso Nacional": 1960, "Palácio do Planalto": 1960, "Supremo Tribunal Federal": 1960,
+  "Catedral": 1960, "Teatro Nacional Cláudio Santoro": 1966, "Torre de TV": 1967, "Palácio Itamaraty": 1970, "Memorial JK": 1981,
+  "Ponte JK": 2002, "Museu Nacional": 2006 };
+let PASSOS = [];
+function aplicaAno() {
+  const k = +$("#ano").value, ano = PASSOS[k] ?? 99999;
+  UNI.uAno.value = ano;
+  $("#anotxt").textContent = ano > 9000 ? "Hoje" : ano;
+  grupos.marcos.traverse(o => {
+    const n = o.userData.name; if (!n) return;
+    const a = ANO_MARCO[n.split(" – ")[0]]; if (a) o.visible = ano >= a;
+  });
+  for (const r of rotulos) { const a = ANO_MARCO[r.el.textContent]; r.oculto = a ? ano < a : false; }
+  if (PR) {
+    let n = 0; for (let i = 0; i < NPR; i++) if (PR.ano[i] && PR.ano[i] <= ano && !PR.oculto.has(i)) n++;
+    $("#anoinfo").textContent = ano > 9000 ? "Mancha urbana da IDE‑DF; até 1964, estimativa pela foto aérea"
+      : `${n.toLocaleString("pt-BR")} prédios de hoje já em área ocupada${ano <= 1964 ? " (estimativa pela foto de 1964)" : ""}`;
+  }
+}
+pPredios.then(() => { PASSOS = [...PR.anos, 99999]; $("#ano").max = PASSOS.length - 1; $("#ano").value = PASSOS.length - 1; aplicaAno(); });
+$("#ano").addEventListener("input", () => { parar(); aplicaAno(); });
+let animando = null;
+function parar() { if (animando) { clearInterval(animando); animando = null; $("#play").textContent = "▶"; } }
+$("#play").addEventListener("click", () => {
+  if (animando) return parar();
+  if (+$("#ano").value >= PASSOS.length - 1) $("#ano").value = 0;
+  aplicaAno(); $("#play").textContent = "❚❚";
+  animando = setInterval(() => { const v = +$("#ano").value + 1; if (v >= PASSOS.length) return parar(); $("#ano").value = v; aplicaAno(); }, 1100);
+});
+
+// ================== pontos: metrô, travessias, escolas, saúde, lazer, cultura ==================
+const bolinha = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  x.beginPath(); x.arc(32, 32, 27, 0, 7); x.fillStyle = "#fff"; x.fill(); x.lineWidth = 7; x.strokeStyle = "rgba(20,22,26,.85)"; x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+function pontos(grupo, itens, cor, tam, ficha, sobe = 14) {
+  const pos = [], col = [], c = new THREE.Color(), fichas = [];
+  for (const it of itens) { pos.push(it.p[0], it.p[2] + sobe, -it.p[1]); c.set(cor(it)); col.push(c.r, c.g, c.b); fichas.push(ficha(it)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: tam, sizeAttenuation: false, map: bolinha, vertexColors: true, alphaTest: .5, depthTest: false, depthWrite: false }));
+  p.userData.fichas = fichas; p.renderOrder = 3; interativos.push(p); grupos[grupo].add(p); return p;
+}
+const legenda = (id, pares, nota = "") => { $(id).innerHTML = pares.map(([n, c]) => `<span><i style="background:${c};border-radius:50%"></i>${esc(n)}</span>`).join("") + (nota ? `<span>${esc(nota)}</span>` : ""); };
+const fazMetro = () => pDados.then(() => {
+  const g = grupos.metro; if (g.children.length) return;
+  const pos = []; for (const q of D.metro.linha) pos.push(q[0], q[2] + 2, -q[1]);
+  const geo = new LineGeometry(); geo.setPositions(pos);
+  const ln = new Line2(geo, new LineMaterial({ color: "#1b7f4b", linewidth: 5, dashed: true, dashSize: 70, gapSize: 35, resolution: new THREE.Vector2(innerWidth, innerHeight) }));
+  ln.computeLineDistances(); rotular(ln, "Metrô do DF", "Linha em túnel sob o Eixão no Plano Piloto (traçado aproximado na superfície)"); g.add(ln);
+  addEventListener("resize", () => ln.material.resolution.set(innerWidth, innerHeight));
+  pontos("metro", D.metro.estacoes, e => e.s.includes("constru") ? "#9bd3b4" : "#1b7f4b", 17, e => [e.n, [e.s === "em operação" ? "Em operação" : "Em construção", e.o].filter(Boolean).join(" · ")], 10);
+  legenda("#metro-leg", [["Estação em operação", "#1b7f4b"], ["Em construção", "#9bd3b4"]]);
+});
+const corTrav = t => { const f = t.tot ? t.cim / t.tot : 0; return f > .3 ? "#d62828" : f > .15 ? "#f77f00" : f > .05 ? "#fcbf49" : "#2a9d8f"; };
+const fazTravessias = () => pDados.then(() => {
+  const g = grupos.trav; if (g.children.length) return;
+  pontos("trav", D.travessias, corTrav, 15, t => [`Travessia do Eixão · ${t.n}`,
+    `${t.tot.toLocaleString("pt-BR")} pessoas contadas: ${t.sob.toLocaleString("pt-BR")} pela passagem subterrânea, ${t.cim.toLocaleString("pt-BR")} por cima do Eixão (${t.tot ? Math.round(100 * t.cim / t.tot) : 0}%) · ${t.mul} mulheres, ${t.cri} crianças, ${t.ido} idosos, ${t.cic} ciclistas, ${t.cad} cadeirantes`], 8);
+  legenda("#trav-leg", [["Até 5% cruzam por cima", "#2a9d8f"], ["5–15%", "#fcbf49"], ["15–30%", "#f77f00"], ["Mais de 30%", "#d62828"]], "Contagem de pedestres do IPEDF");
+});
+const COR_ESC = { "Jardim de infância": "#f4a6c0", "Escola classe": "#f6c445", "Escola parque": "#e76f51", "Ensino fundamental (CEF)": "#4f86c6", "Ensino médio (CEM)": "#3a4f9c", "Ensino fundamental e médio (CED)": "#6a5acd", "Outras escolas públicas": "#9aa5b1" };
+const fazEscolas = () => pDados.then(() => {
+  if (grupos.escolas.children.length) return;
+  pontos("escolas", D.escolas, e => COR_ESC[e.c], 13, e => [e.n, [e.c, e.e].filter(Boolean).join(" · ")]);
+  legenda("#escolas-leg", Object.entries(COR_ESC).filter(([k]) => D.escolas.some(e => e.c === k)), "Censo escolar, via IDE‑DF");
+});
+const fazSaude = () => pDados.then(() => {
+  if (grupos.saude.children.length) return;
+  pontos("saude", D.saude, s => /hospital/i.test(s.c) ? "#c1121f" : "#ff6b6b", 14, s => [s.n, [s.c, s.l ? `${s.l} leitos` : "", s.e].filter(Boolean).join(" · ")]);
+  legenda("#saude-leg", [["Hospital", "#c1121f"], ["Centro de saúde / policlínica", "#ff6b6b"]]);
+});
+const fazLazer = () => pDados.then(() => {
+  if (grupos.lazer.children.length) return;
+  pontos("lazer", D.lazer, l => /Parque infantil/.test(l.n) ? "#ffd166" : /PEC|Praça|livre|verde/.test(l.n) ? "#8ac926" : "#06d6a0", 9, l => [l.n, l.e || "Equipamento comunitário (IDE‑DF)"], 6);
+  legenda("#lazer-leg", [["Quadras e campos", "#06d6a0"], ["Parque infantil", "#ffd166"], ["Praça, PEC, área livre", "#8ac926"]]);
+});
+const fazCultura = () => pDados.then(() => {
+  if (grupos.cultura.children.length) return;
+  pontos("cultura", D.cultura, () => "#9b5de5", 12, c => [c.n, "Espaço cultural (IDE‑DF)"]);
+});
+
+
 // ---------- teclado: setas andam, Shift+setas giram/inclinam, + / − aproximam ----------
 const teclas = new Set();
 const ALVO_TECLA = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_", "PageUp", "PageDown", "q", "e", "Q", "E"]);
@@ -834,7 +945,7 @@ renderer.setAnimationLoop(() => {
   const mostrar = grupos.rotulos.visible, ocupados = [];
   for (const r of rotulos) {
     v.copy(r.p).project(camera);
-    const dentro = mostrar && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && camera.position.distanceTo(r.p) < 16000;
+    const dentro = mostrar && !r.oculto && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && camera.position.distanceTo(r.p) < 16000;
     r.el.style.display = dentro ? "block" : "none";
     if (dentro) {
       const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight - 10;

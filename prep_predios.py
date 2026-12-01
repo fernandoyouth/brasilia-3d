@@ -62,7 +62,11 @@ def marcas(pt):
         f |= marc_g[i][1]
     return f
 
-cols = {k: [] for k in ("e", "n", "p", "a", "s", "g", "u", "t", "x", "y", "z", "f")}
+# ano: primeira mancha da Evolução das Ocupações (IDE-DF) que contém o prédio; até 1964, a estimativa prédio a prédio
+evo = sorted([(int(f["properties"]["ano"]), prep(shape(f["geometry"]))) for f in load("evolucao_ocupacao") if f["geometry"]], key=lambda t: t[0])
+ANOS = [a for a, _ in evo]
+ex64 = set(json.load(open(f"{H}/scene/existia_1964.json"))["edif_ids"])
+cols = {k: [] for k in ("e", "n", "p", "a", "s", "g", "u", "t", "x", "y", "z", "f", "ano")}
 SETORES = []
 bid = 0
 for f in load("edificacoes"):
@@ -92,6 +96,10 @@ for f in load("edificacoes"):
     cols["u"].append(UPS.index(upn) if upn else -1); cols["t"].append(TPS.index(tp) if tp else -1)
     cols["x"].append(round(c.x - X0, 1)); cols["y"].append(round(c.y - Y0, 1)); cols["z"].append(round(chao(c.x, c.y), 1))
     cols["f"].append(marcas(c))
+    ano = next((a for a, pg in evo if pg.contains(c)), 0)
+    if ano and ano <= 1964 and bid not in ex64:
+        ano = next((a for a in ANOS if a > 1964), ano)
+    cols["ano"].append(ano)
     bid += 1
 assert bid == len(meta["edif"]), (bid, len(meta["edif"]))
 # a tabela segue a numeração das malhas do Blender (edif_id): casa cada id com o prédio mais próximo pelo centro
@@ -116,9 +124,11 @@ for k, (bx, by, bh) in ib.items():
     if best is None: perdidos += 1
     mapa[int(k)] = -1 if best is None else int(best)
 print("ids do Blender", len(ib), "sem par", perdidos)
-vazio = {"e": "", "n": "", "p": 0, "a": 0, "s": 4, "g": 0, "u": -1, "t": -1, "x": 0, "y": 0, "z": 0, "f": 0}
+vazio = {"e": "", "n": "", "p": 0, "a": 0, "s": 4, "g": 0, "u": -1, "t": -1, "x": 0, "y": 0, "z": 0, "f": 0, "ano": 0}
 cols = {k: [(v[mapa[i]] if mapa[i] >= 0 else vazio[k]) for i in range(NB)] for k, v in cols.items()}
-out = {"escalas": ESC, "setores": SETORES, "tps": [[t, TP_NOME[t]] for t in TPS], "ups": UPS, **cols}
+import collections as _c
+print("anos", sorted(_c.Counter(cols["ano"]).items()))
+out = {"anos": ANOS, "escalas": ESC, "setores": SETORES, "tps": [[t, TP_NOME[t]] for t in TPS], "ups": UPS, **cols}
 p = f"{H}/renders/pagina/web/predios.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("prédios", bid, "com endereço", sum(1 for e in cols["e"] if e), "marcados", sum(1 for x in cols["f"] if x),

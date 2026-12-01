@@ -180,7 +180,58 @@ for f in json.load(open(f"{H}/data/ciclovias.geojson"))["features"]:
         cic.append({"t": p.get("cvia_tipologia") or "", "n": p.get("cvia_nome_trecho") or "", "a": p.get("cvia_ano_construcao") or "",
                     "km": round(ln.length / 1000, 2), "p": pts})
 print("ciclovias", len(cic), round(sum(c["km"] for c in cic), 1), "km")
-out = {"lago": lago, "ciclovias": cic, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
+# metrô, travessias do Eixão (contagem do IPEDF), escolas, saúde, lazer de quadra e espaços culturais
+def pt_local(g):
+    x, y = (g["coordinates"][:2] if g["type"] == "Point" else _shape(g).representative_point().coords[0])
+    return [round(x - 190600, 1), round(y - 8251400, 1), round(chao(x - 190600, y - 8251400), 1)]
+area_eq = _uu([_shape(f["geometry"]) for f in json.load(open(f"{H}/data/area_tombada.geojson"))["features"]]).buffer(300)
+dentro = lambda g: area_eq.contains(_shape(g).representative_point())
+ml = json.load(open(f"{H}/data/metro_linha.geojson"))["features"][0]["geometry"]
+lm = _shape(ml); lm = lm if lm.geom_type == "LineString" else max(lm.geoms, key=lambda x: x.length)
+lm = lm.intersection(area_c); lm = lm if lm.geom_type == "LineString" else max(lm.geoms, key=lambda x: x.length)
+metro = {"linha": [[round(x - 190600, 1), round(y - 8251400, 1), round(chao(x - 190600, y - 8251400), 1)] for x, y in lm.simplify(3).coords],
+         "estacoes": [{"n": f["properties"]["mto_nome_estac"].title().replace("Estação", "Estação"), "s": f["properties"]["mto_situacao"].lower(),
+                       "o": (f["properties"].get("mto_observacao") or "").capitalize(), "p": pt_local(f["geometry"])}
+                      for f in json.load(open(f"{H}/data/metro_estacoes.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]}
+# travessias: sem geometria; cada uma vai para o ponto do Eixão em frente à quadra
+eixao = _shape({"type": "LineString", "coordinates": [[x + 190600, y + 8251400] for x, y, *_ in PL["eixo_rodoviario"]]})
+def quadra_c(prefixos):
+    gs = [_shape(f["geometry"]).centroid for f in lotes if any((f["properties"].get("pu_end_usual") or "").upper().startswith(pf) or (" " + pf) in (f["properties"].get("pu_end_usual") or "").upper() for pf in prefixos)]
+    if not gs: return None
+    return np.mean([[g.x, g.y] for g in gs], axis=0)
+trav = []
+for f in json.load(open(f"{H}/data/travessias_eixao.geojson"))["features"]:
+    pr = f["properties"]; t = pr["tipo"]; rot = t.split(". ", 1)[1] if ". " in t else t
+    m = _re.findall(r"(\d{3})", rot); asa = "S" if "Sul" in rot or "SHS" in rot else "N"
+    if m: pref = [f"SQ{asa} {q} " for q in m]
+    elif "SHS" in rot: pref = ["SHS ", "SBS "]
+    elif "SHN" in rot: pref = ["SHN ", "SBN "]
+    else: pref = []
+    c = quadra_c(pref)
+    if c is None: print("travessia sem lugar", rot); continue
+    pp = eixao.interpolate(eixao.project(_Pt(*c)))
+    num = lambda k: int(float(pr.get(k) or 0))
+    trav.append({"n": rot.replace("Metr/", "Metrô").replace("Metro ", "Metrô "), "tot": num("f_t_usuario"), "sob": num("f_sob_eixao"), "cim": num("f_cim_eixao"),
+                 "cic": num("f_ciclistas"), "cad": num("f_cadeirant"), "mul": num("f_mulheres"), "cri": num("f_criancas"), "ido": num("f_idosos"),
+                 "p": [round(pp.x - 190600, 1), round(pp.y - 8251400, 1), round(chao(pp.x - 190600, pp.y - 8251400), 1)]})
+def cat_escola(n):
+    n = n.upper()
+    for k, v in (("JI ", "Jardim de infância"), ("EC ", "Escola classe"), ("EP ", "Escola parque"), ("CEF", "Ensino fundamental (CEF)"), ("CEM", "Ensino médio (CEM)"), ("CED", "Ensino fundamental e médio (CED)")):
+        if n.startswith(k) or n.startswith(k.strip() + " "): return v
+    return "Outras escolas públicas"
+escolas = [{"n": f["properties"]["ep_nome_escola"], "e": f["properties"].get("ep_endereco") or "", "c": cat_escola(f["properties"]["ep_nome_escola"]), "p": pt_local(f["geometry"])}
+           for f in json.load(open(f"{H}/data/eq_escolas.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
+saude = [{"n": f["properties"]["sau_nome"].title(), "e": f["properties"].get("sau_endereco") or "", "c": (f["properties"].get("sau_sub_tipo") or "").capitalize(),
+          "l": int(float(f["properties"].get("sau_leitos") or 0)), "p": pt_local(f["geometry"])}
+         for f in json.load(open(f"{H}/data/eq_saude.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
+TIPOC = {"1": "Praça", "2": "Quadra de basquete", "3": "Ponto de encontro comunitário (PEC)", "4": "Parque infantil", "5": "Campo de futebol", "7": "Quadra poliesportiva",
+         "9": "Quadra de tênis", "10": "Quadra de vôlei", "11": "Equipamento esportivo", "12": "Equipamento esportivo", "13": "Área verde", "14": "Equipamento público comunitário",
+         "16": "Espaço livre de uso público"}
+lazer = [{"n": TIPOC.get(str(f["properties"].get("ec_tipo")), "Equipamento comunitário"), "e": (f["properties"].get("ec_nome") or "") if f["properties"].get("ec_nome") not in (None, "None", "<Null>") else "",
+          "p": pt_local(f["geometry"])} for f in json.load(open(f"{H}/data/eq_comunitarios.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
+cultura = [{"n": c[3].title(), "p": [round(c[0], 1), round(c[1], 1), round(c[2], 1)]} for c in json.load(open(f"{H}/scene/espacos_culturais.json"))]
+print("metro", len(metro["linha"]), len(metro["estacoes"]), "trav", len(trav), "escolas", len(escolas), "saude", len(saude), "lazer", len(lazer), "cultura", len(cultura))
+out = {"lago": lago, "ciclovias": cic, "metro": metro, "travessias": trav, "escolas": escolas, "saude": saude, "lazer": lazer, "cultura": cultura, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")
