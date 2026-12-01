@@ -106,7 +106,7 @@ body.croqui .rot::after{background:#111}
   </header>
   <div class="rol">
     <h2>Buscar</h2>
-    <input id="busca" class="campo" type="search" placeholder="SQS 309 BL C, Catedral, Bloco A…" autocomplete="off" aria-label="Buscar prédio, endereço ou marco">
+    <input id="busca" class="campo" type="search" placeholder="SQS 309 BL C, Catedral, Embaixada da França…" autocomplete="off" aria-label="Buscar prédio, endereço ou marco">
     <ul id="res" class="res"></ul>
     <h2>Prédio selecionado</h2>
     <p class="nota" id="cardvazio" style="margin:0">Clique num prédio para ver os dados.</p>
@@ -130,7 +130,7 @@ body.croqui .rot::after{background:#111}
     <p class="nota" style="margin-top:4px">As Forças não publicam a lista dos seus cerca de 9,4 mil imóveis funcionais em Brasília (Gazeta do Povo, 2020); aqui entram só os blocos que elas próprias citaram como PNR.</p>
     <h2>Imóveis funcionais da União</h2>
     <div id="funcionais"></div>
-    <p class="nota">Fontes: Câmara e Senado (imóveis funcionais publicados), SPI/UnB (Fila Virtual) e normas da UnB, Comando Militar do Planalto e Com7ºDN (PNR citados), IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
+    <p class="nota">Fontes: OpenStreetMap (embaixadas, ônibus; ODbL), Câmara e Senado (imóveis funcionais publicados), SPI/UnB (Fila Virtual) e normas da UnB, Comando Militar do Planalto e Com7ºDN (PNR citados), IDE‑DF/SEDUH (edificações, relevo, hidrografia, setores do PPCUB), IBGE (Censo 2010), SPU, MRE, Ministério da Defesa e Presidência (imóveis funcionais, só endereço do bloco). Alturas do cadastro, aproximadas. <a href="https://github.com/fernandoyouth/brasilia-3d">Código no GitHub</a>.</p>
   </div>
 </aside>
 <div class="ficha" id="ficha" role="status"></div>
@@ -151,6 +151,8 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 {
 const $ = s => document.querySelector(s);
 const canvas = $("#cena");
@@ -228,9 +230,11 @@ const fazCiclovias = () => pDados.then(() => {
     .map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("") + `<span>${tot.toLocaleString("pt-BR", { maximumFractionDigits: 0 })} km na área tombada e arredores (IDE‑DF)</span>`;
 });
 camada("ciclo", "Ciclovias e ciclofaixas", "#d1342f", "#cidade", false, fazCiclovias);
-for (const [id, nome, cor, f] of [["metro", "Metrô: linha e estações", "#1b7f4b", () => fazMetro()], ["trav", "Travessias do Eixão (contagem)", "#f77f00", () => fazTravessias()],
+for (const [id, nome, cor, f] of [["emb", "Embaixadas", "#b8860b", () => fazEmbaixadas()], ["bus", "Paradas de ônibus", "#2b59c3", () => fazOnibus()], ["metro", "Metrô: linha e estações", "#1b7f4b", () => fazMetro()], ["trav", "Travessias do Eixão (contagem)", "#f77f00", () => fazTravessias()],
     ["escolas", "Escolas públicas", "#f6c445", () => fazEscolas()], ["saude", "Saúde", "#c1121f", () => fazSaude()],
-    ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Espaços culturais", "#9b5de5", () => fazCultura()]]) {
+    ["lazer", "Quadras, parquinhos e PECs", "#06d6a0", () => fazLazer()], ["cultura", "Espaços culturais", "#9b5de5", () => fazCultura()],
+    ["esporte", "Mobiliário de esporte e lazer (630)", "#118ab2", () => fazEsporte()], ["feiras", "Feiras livres", "#e76f51", () => fazFeiras()],
+    ["parques", "Parques urbanos", "#2d6a4f", () => fazParques()], ["seg", "Segurança: PM, Polícia Civil, Bombeiros", "#1d4e89", () => fazSeguranca()]]) {
   camada(id, nome, cor, "#equip", false, f);
   $("#equip").insertAdjacentHTML("beforeend", `<div id="${id}-leg" class="legenda" style="margin:0 0 6px 28px"></div>`);
 }
@@ -696,6 +700,7 @@ function montaIndice() {
   if (D) {
     for (const b of D.congresso) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " " + b.casa).replace(/[^A-Z0-9]+/g, " "), t: b.e, s: `${b.casa} · ${b.cat}`, xyz: [c[0], c[1], b.z] }); }
     for (const b of D.unb.blocos) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " UNB").replace(/[^A-Z0-9]+/g, " "), t: b.e, s: "UnB · imóvel residencial", xyz: [c[0], c[1], b.z] }); }
+    for (const e of (D.embaixadas || [])) indice.push({ k: " " + tira(e.n + " " + e.c + " EMBAIXADA " + e.e).replace(/[^A-Z0-9]+/g, " "), t: e.n, s: [e.e, e.s].filter(Boolean).join(" · "), xyz: e.p });
     for (const b of D.forcas) { const c = centro(b.r); indice.push({ k: " " + tira(b.e + " " + b.f).replace(/[^A-Z0-9]+/g, " "), t: b.e, s: `PNR · ${b.f}`, xyz: [c[0], c[1], b.z] }); }
   }
   for (const m of (D ? D.ministerios.blocos : [])) { const c = m.r.reduce((a, p) => [a[0] + p[0] / m.r.length, a[1] + p[1] / m.r.length], [0, 0]); indice.push({ k: " " + tira(m.e + " MINISTERIO").replace(/[^A-Z0-9]+/g, " "), t: m.e, s: "Lâmina da Esplanada dos Ministérios", xyz: [c[0], c[1], m.z] }); }
@@ -886,6 +891,69 @@ const fazCultura = () => pDados.then(() => {
   pontos("cultura", D.cultura, () => "#9b5de5", 12, c => [c.n, "Espaço cultural (IDE‑DF)"]);
 });
 
+
+
+// ================== segurança, feiras, parques urbanos, esporte ==================
+const COR_SEG = { "Polícia Militar": "#1d4e89", "Polícia Civil": "#2a2a2a", "Corpo de Bombeiros": "#d62828", "Detran": "#f4a261", "Segurança Pública (SSP)": "#6c757d", "Defesa Civil": "#e9c46a" };
+const fazSeguranca = () => pDados.then(() => {
+  if (grupos.seg.children.length) return;
+  pontos("seg", D.seguranca, s => COR_SEG[s.o] || "#6c757d", 13, s => [s.n || s.o, [s.o, s.e].filter(Boolean).join(" · ")]);
+  legenda("#seg-leg", Object.entries(COR_SEG).filter(([k]) => D.seguranca.some(s => s.o === k)));
+});
+function contorno(grupo, r, cor, larg, ficha) {
+  const pos = []; for (const q of r) pos.push(q[0], q[2] + 1.5, -q[1]);
+  const geo = new LineGeometry(); geo.setPositions(pos);
+  const ln = new Line2(geo, new LineMaterial({ color: cor, linewidth: larg, resolution: new THREE.Vector2(innerWidth, innerHeight) }));
+  ln.computeLineDistances(); rotular(ln, ficha[0], ficha[1]); grupos[grupo].add(ln);
+  addEventListener("resize", () => ln.material.resolution.set(innerWidth, innerHeight));
+}
+const fazFeiras = () => pDados.then(() => {
+  if (grupos.feiras.children.length) return;
+  for (const f of D.feiras) contorno("feiras", f.r, "#e76f51", 3, [f.n, [f.d, f.h].filter(Boolean).join(" · ")]);
+  pontos("feiras", D.feiras, () => "#e76f51", 15, f => [f.n, ["Feira livre", f.d, f.h].filter(Boolean).join(" · ")]);
+});
+const fazParques = () => pDados.then(() => {
+  if (grupos.parques.children.length) return;
+  for (const p of D.parques) contorno("parques", p.r, p.esq ? "#95d5b2" : "#2d6a4f", p.esq ? 2 : 3.5, [p.n, `${p.a.toLocaleString("pt-BR")} ha${p.esq ? " · contorno esquemático" : ""}`]);
+  pontos("parques", D.parques, p => p.esq ? "#95d5b2" : "#2d6a4f", 15, p => [p.n, [`${p.a.toLocaleString("pt-BR")} ha`, p.esq ? "contorno esquemático na IDE‑DF" : "", p.norma].filter(Boolean).join(" · ")]);
+  legenda("#parques-leg", [["Contorno georreferenciado", "#2d6a4f"], ["Contorno esquemático", "#95d5b2"]]);
+});
+const COR_ESP = { "Parque infantil": "#ffd166", "Quadra poliesportiva": "#06d6a0", "Quadra de areia": "#f4d35e", "Aparelho de ginastica": "#118ab2", "Pec": "#8ac926", "Campo iluminado": "#2a9d8f", "Campo sintetico": "#2a9d8f", "Skate park": "#9b5de5" };
+const nomeEsp = n => ({ "Pec": "PEC (ponto de encontro comunitário)", "Aparelho de ginastica": "Aparelhos de ginástica", "Campo sintetico": "Campo sintético" })[n] || n;
+const fazEsporte = () => pDados.then(() => {
+  if (grupos.esporte.children.length) return;
+  pontos("esporte", D.esporte, e => COR_ESP[e.n] || "#adb5bd", 9, e => [nomeEsp(e.n), [e.e, e.luz ? "com iluminação pública" : "sem iluminação pública"].filter(Boolean).join(" · ")], 6);
+  legenda("#esporte-leg", [["Parque infantil", "#ffd166"], ["Quadra poliesportiva", "#06d6a0"], ["Quadra de areia", "#f4d35e"], ["Ginástica ao ar livre", "#118ab2"], ["PEC", "#8ac926"], ["Campo", "#2a9d8f"], ["Skate", "#9b5de5"]]);
+});
+
+
+// ================== embaixadas e ônibus (OpenStreetMap) ==================
+const COR_EMB = { "Setor de Embaixadas Sul": "#b8860b", "Setor de Embaixadas Norte": "#c9a227", "Lago Sul": "#6d597a", "Lago Norte": "#355070", "": "#8d99ae" };
+const fazEmbaixadas = () => pDados.then(() => {
+  if (grupos.emb.children.length) return;
+  for (const e of D.embaixadas) if (e.l) contorno("emb", e.l, COR_EMB[e.s] || "#8d99ae", 2.2, [e.n, [e.c && `país: ${e.c}`, e.e, e.s].filter(Boolean).join(" · ")]);
+  pontos("emb", D.embaixadas, e => COR_EMB[e.s] || "#8d99ae", 13, e => [e.n, [e.e, e.s, e.tipo === "liaison" ? "representação" : ""].filter(Boolean).join(" · ")], 18);
+  const cont = {}; D.embaixadas.forEach(e => { cont[e.s || "Outros endereços"] = (cont[e.s || "Outros endereços"] || 0) + 1; });
+  legenda("#emb-leg", Object.entries(cont).sort((a, b) => b[1] - a[1]).map(([k, n]) => [`${k}: ${n}`, COR_EMB[k] || "#8d99ae"]), "OpenStreetMap; lote destacado quando casa com o cadastro");
+});
+const fazOnibus = () => pDados.then(() => {
+  if (grupos.bus.children.length) return;
+  const CL = [[1, 2, 1.6, "#9db4e8"], [3, 9, 2.6, "#6b8fd6"], [10, 29, 4, "#2b59c3"], [30, 9999, 6, "#14307a"]];
+  for (const [a, b, w, cor] of CL) {
+    const pos = [];
+    for (const l of D.onibus.linhas) if (l.k >= a && l.k <= b) for (let i = 1; i < l.p.length; i++) {
+      const p0 = l.p[i - 1], p1 = l.p[i]; pos.push(p0[0], p0[2] + 1.8, -p0[1], p1[0], p1[2] + 1.8, -p1[1]);
+    }
+    if (!pos.length) continue;
+    const geo = new LineSegmentsGeometry(); geo.setPositions(pos);
+    const m = new LineSegments2(geo, new LineMaterial({ color: cor, linewidth: w, resolution: new THREE.Vector2(innerWidth, innerHeight) }));
+    rotular(m, b > 999 ? `Trechos com ${a} ou mais linhas de ônibus` : `Trechos com ${a} a ${b} linhas de ônibus`, "Linhas mapeadas no OpenStreetMap"); grupos.bus.add(m);
+    addEventListener("resize", () => m.material.resolution.set(innerWidth, innerHeight));
+  }
+  pontos("bus", D.onibus.paradas, p => p.abrigo ? "#2b59c3" : "#9db4e8", 9, p => [p.n, [p.abrigo ? "com abrigo" : "sem abrigo informado",
+    p.k ? `linhas mapeadas no OSM (amostra): ${p.r.slice(0, 12).join(", ")}${p.k > 12 ? "…" : ""}` : ""].filter(Boolean).join(" · ")], 5);
+  legenda("#bus-leg", [["Parada com abrigo", "#2b59c3"], ["Sem abrigo informado", "#9db4e8"]], `${D.onibus.paradas.length} paradas no OpenStreetMap. A Semob não publica GTFS, e só cerca de 25 linhas estão mapeadas no OSM, então a ficha mostra uma amostra das linhas.`);
+});
 
 // ---------- teclado: setas andam, Shift+setas giram/inclinam, + / − aproximam ----------
 const teclas = new Set();

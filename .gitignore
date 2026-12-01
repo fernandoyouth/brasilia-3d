@@ -14,3 +14,6 @@ data/imoveis_funcionais/**/*Permissionarios*
 *.log
 __pycache__/
 .DS_Store
+
+data/osm_*.json*
+osm.log

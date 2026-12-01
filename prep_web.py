@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dados compactos para o mapa 3D na web: plano de Lúcio Costa, população 2010 por setor e gabarito das SQ.
 Coordenadas locais (x leste, y norte, z altitude) com a origem do modelo; z do chão pelo terrain.npz."""
-import json, os
+import json, os, collections
 import numpy as np
 H = os.path.expanduser("~/Brasilia3D")
 T = np.load(f"{H}/scene/terrain.npz")
@@ -181,11 +181,23 @@ for f in json.load(open(f"{H}/data/ciclovias.geojson"))["features"]:
                     "km": round(ln.length / 1000, 2), "p": pts})
 print("ciclovias", len(cic), round(sum(c["km"] for c in cic), 1), "km")
 # metrô, travessias do Eixão (contagem do IPEDF), escolas, saúde, lazer de quadra e espaços culturais
+def d2(g):
+    """remove Z e M (a IDE-DF manda [x, y, 0, None] em algumas camadas)"""
+    def f(c):
+        return [f(x) for x in c] if c and isinstance(c[0], (list, tuple)) else list(c[:2])
+    return {"type": g["type"], "coordinates": f(g["coordinates"])}
 def pt_local(g):
+    g = d2(g)
     x, y = (g["coordinates"][:2] if g["type"] == "Point" else _shape(g).representative_point().coords[0])
     return [round(x - 190600, 1), round(y - 8251400, 1), round(chao(x - 190600, y - 8251400), 1)]
 area_eq = _uu([_shape(f["geometry"]) for f in json.load(open(f"{H}/data/area_tombada.geojson"))["features"]]).buffer(300)
-dentro = lambda g: area_eq.contains(_shape(g).representative_point())
+def dentro(g):
+    try:
+        g = d2(g)
+        if g["type"] == "Point" and any(v is None for v in g["coordinates"][:2]): return False
+        return area_eq.contains(_shape(g).representative_point())
+    except Exception:
+        return False
 ml = json.load(open(f"{H}/data/metro_linha.geojson"))["features"][0]["geometry"]
 lm = _shape(ml); lm = lm if lm.geom_type == "LineString" else max(lm.geoms, key=lambda x: x.length)
 lm = lm.intersection(area_c); lm = lm if lm.geom_type == "LineString" else max(lm.geoms, key=lambda x: x.length)
@@ -231,7 +243,97 @@ lazer = [{"n": TIPOC.get(str(f["properties"].get("ec_tipo")), "Equipamento comun
           "p": pt_local(f["geometry"])} for f in json.load(open(f"{H}/data/eq_comunitarios.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
 cultura = [{"n": c[3].title(), "p": [round(c[0], 1), round(c[1], 1), round(c[2], 1)]} for c in json.load(open(f"{H}/scene/espacos_culturais.json"))]
 print("metro", len(metro["linha"]), len(metro["estacoes"]), "trav", len(trav), "escolas", len(escolas), "saude", len(saude), "lazer", len(lazer), "cultura", len(cultura))
-out = {"lago": lago, "ciclovias": cic, "metro": metro, "travessias": trav, "escolas": escolas, "saude": saude, "lazer": lazer, "cultura": cultura, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
+# segurança, feiras, parques urbanos e mobiliário de esporte (IDE-DF, Equipamentos Urbanos)
+ORG = {"PMDF": "Polícia Militar", "PCDF": "Polícia Civil", "CBMDF": "Corpo de Bombeiros", "DETRANDF": "Detran", "SSPDF": "Segurança Pública (SSP)", "DEF_CIVIL": "Defesa Civil"}
+seguranca = [{"n": (f["properties"].get("seg_unidade_op") or f["properties"].get("seg_sigla") or "").strip().title().replace("ª  ", "ª "), "o": ORG.get(f["properties"].get("seg_orgao"), f["properties"].get("seg_orgao") or ""),
+              "e": f["properties"].get("seg_endereco") or "", "p": pt_local(f["geometry"])}
+             for f in json.load(open(f"{H}/data/eq_seguranca.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
+def geom_ok(g):
+    try:
+        g = d2(g)
+        gg = _shape(g); return gg if gg.is_valid or gg.buffer(0).is_valid else None
+    except Exception:
+        return None
+def poly_local(g):
+    g = d2(g)
+    gg = _shape(g); gg = gg if gg.geom_type == "Polygon" else max(gg.geoms, key=lambda x: x.area)
+    gg = gg.simplify(3)
+    r = [[round(x - 190600, 1), round(y - 8251400, 1), round(chao(x - 190600, y - 8251400), 1)] for x, y in gg.segmentize(25).exterior.coords]
+    c = gg.representative_point()
+    return r, [round(c.x - 190600, 1), round(c.y - 8251400, 1), round(chao(c.x - 190600, c.y - 8251400), 1)]
+feiras = []
+for f in json.load(open(f"{H}/data/eq_feiras.geojson"))["features"]:
+    if not f["geometry"] or geom_ok(f["geometry"]) is None or not area_c.intersects(_shape(d2(f["geometry"]))): continue
+    pr = f["properties"]; r, c = poly_local(f["geometry"])
+    feiras.append({"n": (pr.get("fei_nome") or "Feira").title().replace("_", " "), "d": (pr.get("fei_dia") or "").lower(), "h": (pr.get("fei_horario") or "").lower(), "r": r, "p": c})
+parques = []
+for f in json.load(open(f"{H}/data/eq_parques.geojson"))["features"]:
+    if not f["geometry"] or geom_ok(f["geometry"]) is None or not area_c.intersects(_shape(d2(f["geometry"]))): continue
+    pr = f["properties"]; r, c = poly_local(f["geometry"])
+    parques.append({"n": (pr.get("pqu_nome") or "Parque urbano").title(), "a": round(_shape(d2(f["geometry"])).area / 1e4, 1),
+                    "esq": "ESQUEM" in (pr.get("geometria") or "").upper(), "norma": (pr.get("pqu_norma_cria") or "").strip(), "r": r, "p": c})
+TIPO_ESP = lambda t: (t or "").strip().replace("_", " ").capitalize()
+esporte = [{"n": TIPO_ESP(f["properties"].get("elm_tp_mobiliario")), "e": (f["properties"].get("elm_endereco") or "").strip(),
+            "luz": f["properties"].get("elm_ilum_pub") == "SIM", "p": pt_local(f["geometry"])}
+           for f in json.load(open(f"{H}/data/eq_esporte.geojson"))["features"] if f["geometry"] and dentro(f["geometry"])]
+print("seguranca", len(seguranca), "feiras", len(feiras), "parques", len(parques), "esporte", len(esporte))
+# OpenStreetMap: embaixadas, paradas e linhas de ônibus (© colaboradores do OSM, ODbL)
+from pyproj import Transformer as _Tr
+_t = _Tr.from_crs(4326, 31983, always_xy=True)
+def osm_xy(lon, lat):
+    x, y = _t.transform(lon, lat); return x - 190600, y - 8251400
+TX0, TY0 = float(np.load(f"{H}/scene/terrain.npz")["x0"]), float(np.load(f"{H}/scene/terrain.npz")["y0"])
+no_relevo = lambda x, y: TX0 + 50 < x < -TX0 - 50 and TY0 + 50 < y < -TY0 - 50
+lt_tree = [(_shape(f["geometry"]), f["properties"].get("pu_end_usual") or "") for f in lotes if f["geometry"]]
+from shapely.strtree import STRtree as _STR
+_lt = _STR([g for g, _ in lt_tree])
+embaixadas = []
+for e in json.load(open(f"{H}/data/osm_diplomatico.json"))["elements"]:
+    t = e.get("tags", {}); c = e.get("center") or {"lat": e.get("lat"), "lon": e.get("lon")}
+    if c.get("lat") is None: continue
+    x, y = osm_xy(c["lon"], c["lat"])
+    if not no_relevo(x, y): continue
+    end = " ".join(v for v in (t.get("addr:street"), t.get("addr:housenumber")) if v)
+    lote = None
+    for i in _lt.query(_Pt(x + 190600, y + 8251400), predicate="intersects"):
+        g = lt_tree[i][0]; g = g if g.geom_type == "Polygon" else max(g.geoms, key=lambda q: q.area)
+        if g.area < 60000:
+            lote = [[round(a - 190600, 1), round(b - 8251400, 1), round(chao(a - 190600, b - 8251400), 1)] for a, b in g.segmentize(15).exterior.coords]
+            break
+    nome = t.get("name:pt") or t.get("name") or ""
+    setor = "Setor de Embaixadas Sul" if "SES" in end.upper() else "Setor de Embaixadas Norte" if "SEN" in end.upper() else "Lago Sul" if "SHIS" in end.upper() else "Lago Norte" if "SHIN" in end.upper() else ""
+    embaixadas.append({"n": nome, "c": t.get("country", ""), "e": end, "s": setor, "tipo": t.get("diplomatic", ""), "p": [round(x, 1), round(y, 1), round(chao(x, y), 1)], "l": lote})
+print("embaixadas no modelo", len(embaixadas), "com lote", sum(1 for e in embaixadas if e["l"]))
+onibus = {"paradas": [], "linhas": []}
+if os.path.exists(f"{H}/data/osm_linhas.json"):
+    L = json.load(open(f"{H}/data/osm_linhas.json"))["elements"]
+    rels = [r for r in L if r["type"] == "relation"]
+    ways = {w["id"]: w for w in L if w["type"] == "way"}
+    no_ref = collections.defaultdict(set); way_ref = collections.defaultdict(set)
+    for r in rels:
+        ref = r.get("tags", {}).get("ref") or r.get("tags", {}).get("name") or str(r["id"])
+        for m in r.get("members", []):
+            if m["type"] == "node": no_ref[m["ref"]].add(ref)
+            elif m["type"] == "way": way_ref[m["ref"]].add(ref)
+    for wid, refs in way_ref.items():
+        w = ways.get(wid)
+        if not w or "geometry" not in w: continue
+        pts = [osm_xy(g["lon"], g["lat"]) for g in w["geometry"]]
+        if not any(area_c.contains(_Pt(x + 190600, y + 8251400)) for x, y in pts): continue
+        onibus["linhas"].append({"k": len(refs), "p": [[round(x, 1), round(y, 1), round(chao(x, y), 1)] for x, y in pts]})
+    print("relações de ônibus", len(rels), "trechos", len(onibus["linhas"]), "nós de parada nas relações", len(no_ref))
+else:
+    no_ref = {}
+import collections as _col
+for e in json.load(open(f"{H}/data/osm_paradas.json"))["elements"]:
+    if e.get("lat") is None: continue
+    x, y = osm_xy(e["lon"], e["lat"])
+    if not area_c.contains(_Pt(x + 190600, y + 8251400)): continue
+    t = e.get("tags", {})
+    refs = sorted(no_ref.get(e["id"], set())) if no_ref else []
+    onibus["paradas"].append({"n": t.get("name") or "Parada de ônibus", "abrigo": t.get("shelter") == "yes", "r": refs[:40], "k": len(refs), "p": [round(x, 1), round(y, 1), round(chao(x, y), 1)]})
+print("paradas", len(onibus["paradas"]), "com linhas", sum(1 for p in onibus["paradas"] if p["k"]))
+out = {"lago": lago, "ciclovias": cic, "metro": metro, "embaixadas": embaixadas, "onibus": onibus, "seguranca": seguranca, "feiras": feiras, "parques": parques, "esporte": esporte, "travessias": trav, "escolas": escolas, "saude": saude, "lazer": lazer, "cultura": cultura, "ministerios": {"blocos": blocos_min, "anexos": anexos_min}, "gramado": gram, "congresso": cong, "forcas": forcas, "unb": {"blocos": unb_b, "quadras": unb_q, "q207": q207}, "plano": plano, "populacao": pop, "gabarito": gab}
 p = f"{H}/renders/pagina/web/dados.json"
 json.dump(out, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
 print("ok", len(pop), len(gab), os.path.getsize(p) / 1e3, "kB")
