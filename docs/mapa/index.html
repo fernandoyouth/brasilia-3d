@@ -241,6 +241,8 @@ for (const [id, nome, cor, f] of [["emb", "Embaixadas", "#b8860b", () => fazEmba
 document.getElementById("cidade").insertAdjacentHTML("beforeend", '<div id="ciclo-leg" class="legenda" style="margin:0 0 6px 28px"></div>');
 camada("orto", "Ortofoto 2021 no chão (7,7 MB)", "#8a9a6a", "#cidade", false);
 camada("arvores", "Árvores (234 mil)", "#5f8f4e", "#cidade", true, () => fazArvores());
+camada("frut", "Frutíferas (Pomar Urbano · iNaturalist)", "#e09f3e", "#cidade", false, () => fazFrutiferas());
+document.getElementById("cidade").insertAdjacentHTML("beforeend", '<div id="frut-leg" class="legenda" style="margin:0 0 6px 28px"></div>');
 const FUN = [["Itamaraty (MRE)", "#4f6fb3"], ["SPU (outros ministérios)", "#8b6bb0"], ["Ministério da Defesa", "#5f7f4f"], ["Presidência da República", "#b0874a"]];
 FUN.forEach(([n, c]) => camada("f-" + n, n, c, "#funcionais", false));
 camada("vagos", "Com unidade vaga", "#e0483a", "#funcionais", false);
@@ -673,6 +675,7 @@ canvas.addEventListener("click", e => {
   ray.setFromCamera(mouse, camera);
   const alvos = [...ESC.map(([n]) => grupos[n]), ...FUN.map(([n]) => grupos["f-" + n]), grupos.marcos, ...interativos].filter(g => { let p = g; while (p) { if (!p.visible) return false; p = p.parent; } return true; });
   for (const h of ray.intersectObjects(alvos, true)) {
+    if (h.object.userData.cartao && h.index != null) { h.object.userData.cartao(h.index); return; }
     const ga = h.object.geometry.attributes._id;
     if (ga && h.face && PR) {
       const id = Math.round(ga.getX(h.face.a));
@@ -926,6 +929,35 @@ const fazEsporte = () => pDados.then(() => {
   legenda("#esporte-leg", [["Parque infantil", "#ffd166"], ["Quadra poliesportiva", "#06d6a0"], ["Quadra de areia", "#f4d35e"], ["Ginástica ao ar livre", "#118ab2"], ["PEC", "#8ac926"], ["Campo", "#2a9d8f"], ["Skate", "#9b5de5"]]);
 });
 
+
+// ================== árvores frutíferas (Pomar Urbano · iNaturalist) ==================
+const COR_FRUT = ["#e09f3e", "#4c9a5b", "#d1495b"], GRUPO_FRUT = ["Nativa do Cerrado", "Brasileira de outros biomas", "Exótica"];
+const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+let FR = null, pFrut = null;
+function desenhaFrut(filtro) {
+  const g = grupos.frut; while (g.children.length) { const o = g.children[0]; g.remove(o); o.geometry.dispose(); interativos.splice(interativos.indexOf(o), 1); }
+  const ok = filtro === "" ? () => true : filtro[0] === "g" ? p => FR.esp[p[3]][2] === +filtro.slice(1) : p => p[3] === +filtro;
+  const itens = FR.p.filter(ok).map(p => ({ p: [p[0], p[1], p[2]], r: p }));
+  const pts = pontos("frut", itens, it => COR_FRUT[FR.esp[it.r[3]][2]], 8, it => { const e = FR.esp[it.r[3]];
+    return [e[1], [e[0] !== e[1] ? e[0] : "", GRUPO_FRUT[e[2]], e[3] && `frutifica ${e[3]} (aprox.)`, "clique para a ficha"].filter(Boolean).join(" · ")]; }, 4);
+  pts.userData.cartao = i => { const r = itens[i].r, e = FR.esp[r[3]], [a, m] = r[5].split("-");
+    seleciona(-1);
+    mostraFicha([["Espécie", e[0]], ["Origem", GRUPO_FRUT[e[2]]], ["Frutificação", e[3] && `${e[3]} (aproximada, em Brasília)`],
+      ["Observada em", m ? `${MES[+m - 1]}/${a}` : a], ["Identificação", r[8] ? "grau de pesquisa (confirmada pela comunidade)" : "ainda sem confirmação da comunidade"],
+      ["Registro", `${FR.autores[r[6]]} · ${FR.lic[r[7]]} · iNaturalist`]], e[1]);
+    $("#card").insertAdjacentHTML("beforeend", `<a href="https://www.inaturalist.org/observations/${r[4]}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px">Ver foto e observação no iNaturalist ↗</a>`); };
+  $("#frut-n").textContent = `${itens.length.toLocaleString("pt-BR")} árvores`;
+}
+const fazFrutiferas = () => (pFrut ||= fetch("./frutiferas.json").then(r => r.json()).then(j => {
+  FR = j; const n = new Array(FR.esp.length).fill(0); for (const p of FR.p) n[p[3]]++;
+  const op = FR.ordem.filter(i => n[i] >= 5).map(i => `<option value="${i}">${esc(FR.esp[i][1])} (${n[i]})</option>`).join("");
+  $("#frut-leg").innerHTML = COR_FRUT.map((c, i) => `<span><i style="background:${c};border-radius:50%"></i>${GRUPO_FRUT[i]}</span>`).join("") +
+    `<span><select id="frut-sel" style="max-width:100%;margin-top:4px"><option value="">Todas as frutíferas</option>` +
+    GRUPO_FRUT.map((t, i) => `<option value="g${i}">Só: ${t.toLowerCase()}</option>`).join("") + `<optgroup label="Por fruta">${op}</optgroup></select></span>` +
+    `<span id="frut-n"></span><span>Observações abertas do projeto <a href="${FR.url}" target="_blank" rel="noopener">Pomar Urbano</a> no iNaturalist (CC0, CC BY, CC BY‑NC), feitas por moradores. Não é um inventário completo: a Novacap estima ~950 mil frutíferas no DF.</span>`;
+  $("#frut-sel").addEventListener("change", e => desenhaFrut(e.target.value));
+  desenhaFrut("");
+}));
 
 // ================== embaixadas e ônibus (OpenStreetMap) ==================
 const COR_EMB = { "Setor de Embaixadas Sul": "#b8860b", "Setor de Embaixadas Norte": "#c9a227", "Lago Sul": "#6d597a", "Lago Norte": "#355070", "": "#8d99ae" };
